@@ -49,19 +49,20 @@ with `imagePullPolicy: Always`. To put the playground's own image back, run
 4. **Alert.** The rule `KyvernoUnsignedImage` sets `heals_patient` from the
    namespace. Alertmanager's webhook sends it to heals.
 
-Seen on kind, 12 Dec 2026. `break.sh` printed:
+Seen on kind, 12 Dec 2026, in a run from a fresh cluster (the recording):
 
 ```
-the tag now names sha256:d1e47f15...; signed was sha256:35ce494c...
-running: heals-registry:5000/heals/checkout@sha256:d1e47f15...
+the tag now names sha256:0c0c3400...; signed was sha256:aa0dbed8...
+running: heals-registry:5000/heals/checkout@sha256:0c0c3400...
+incident ab746f65-...: vital KyvernoUnsignedImage heals-signed-images (error), open, 2 signals, opened by ingest:token
 ```
 
-heals received the alert's two signals (Deployment and Pod) 19 s after the
-break. They went into the open incident `6aa39a3c`, `KyvernoUnsignedImage`
-for checkout, opened by `ingest:token`. That incident had been opened 5
-minutes earlier, by the same alert from a manual try on the previous
-cluster. `check.sh` therefore asserts on signals heals received after
-`break.sh` ran, not on when an incident was opened.
+Recording: [demo.cast](demo.cast)
+
+`check.sh` asserts on signals heals received after `break.sh` ran, not on
+when an incident was opened. An earlier test run passed on an incident
+that was still open from a manual try, and that is how the problem was
+found.
 
 ## What heals does
 
