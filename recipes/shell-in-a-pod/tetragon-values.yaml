@@ -1,0 +1,12 @@
+# cilium/tetragon 1.8.0 (Tetragon v1.8.0). Its metrics, with the namespace,
+# workload, pod and binary labels, are scraped by the recipes' Prometheus
+# (lib/alerting: the kubernetes-service-endpoints job reads these
+# annotations). Events also go to the export-stdout container as JSON.
+serviceAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "2112"
+tetragon:
+  prometheus:
+    enabled: true
+    port: 2112
+    metricsLabelFilter: "namespace,workload,pod,binary"

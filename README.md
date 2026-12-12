@@ -54,7 +54,7 @@ For k3s, put `CLUSTER=k3s` in front of each command. `./playground.sh fault
 |---|---|---|---|---|
 | [poison-message](recipes/poison-message/README.md) | the payments service's own SDK (Python) | probe link (mutual TLS) | quarantines the message at the root | tested on kind and k3s (Lima) |
 | [bad-deploy](recipes/bad-deploy/README.md) | heal-k8s | probe link (mutual TLS) | rolls the deployment back | tested on kind and k3s (Lima) |
-| [shell-in-a-pod](recipes/shell-in-a-pod/README.md) | Falco 0.45 (modern eBPF) | Falcosidekick, Alertmanager, Alertmanager webhook | opens an incident; quarantine needs the security class and a quarantine remedy | tested on kind |
+| [shell-in-a-pod](recipes/shell-in-a-pod/README.md) | Falco 0.45 (modern eBPF); Tetragon 1.8 | Falcosidekick, Alertmanager webhook; Tetragon metrics, Prometheus rule, Alertmanager webhook | opens an incident; quarantine needs the security class and a quarantine remedy | tested on kind |
 | [new-egress](recipes/new-egress/README.md) | Cilium 1.20 with Hubble | Hubble metrics, Prometheus rule, Alertmanager webhook | opens an incident; denying egress needs the security class and an egress remedy | tested on kind (Cilium variant) |
 | [privileged-deploy](recipes/privileged-deploy/README.md) | Kyverno 1.20, audit mode | Kyverno metrics, Prometheus rule, Alertmanager webhook | opens an incident; the rollback proposal needs the security class | tested on kind |
 | [unsigned-image](recipes/unsigned-image/README.md) | cosign | not written yet | refusing unsigned digests needs signed known-good | written as a summary only |

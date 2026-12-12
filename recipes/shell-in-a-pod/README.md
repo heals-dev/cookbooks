@@ -1,9 +1,16 @@
 # Shell in a pod
 
 Someone runs `kubectl exec -it` into the payments pod and gets a shell.
-[Falco](https://falco.org/docs/) sees the shell start, and the alert travels
-through [Falcosidekick](https://github.com/falcosecurity/falcosidekick) and
-Alertmanager to heals. heals opens an incident for payments.
+Two detectors see it, each on its own path to heals, and heals opens an
+incident for payments from each:
+
+- [Falco](https://falco.org/docs/) sees the shell start. The alert goes
+  through [Falcosidekick](https://github.com/falcosecurity/falcosidekick) and
+  Alertmanager.
+- [Tetragon](https://tetragon.io/docs/) sees the shell run programs. Its
+  metrics go through Prometheus and Alertmanager.
+
+Install either one, or both.
 
 ## What you need
 
@@ -16,9 +23,11 @@ Alertmanager to heals. heals opens an incident for payments.
 ## Run it
 
 ```sh
-recipes/shell-in-a-pod/install.sh    # Prometheus and Alertmanager, then Falco and Falcosidekick
-recipes/shell-in-a-pod/break.sh      # kubectl exec -it into payments: id; uname -a
-recipes/shell-in-a-pod/check.sh      # waits for heals' incident
+recipes/shell-in-a-pod/install.sh            # Prometheus and Alertmanager, then Falco and Falcosidekick
+recipes/shell-in-a-pod/install-tetragon.sh   # and/or: Tetragon, its TracingPolicy and alert rule
+recipes/shell-in-a-pod/break.sh              # kubectl exec -it into payments: id; uname -a
+recipes/shell-in-a-pod/check.sh              # waits for heals' incident from Falco
+recipes/shell-in-a-pod/check-tetragon.sh     # waits for heals' incident from Tetragon
 ```
 
 Run `install.sh` again after each new `./playground.sh up`, because the
@@ -61,6 +70,35 @@ through a real Alertmanager.
 On arm64, Falco also logs that its TOCTOU mitigation for `open` and `creat`
 couldn't attach. It says detection isn't affected.
 
+### Tetragon
+
+1. **Detector.** The TracingPolicy `heals-shell-exec` hooks the kernel's
+   exec check (`security_bprm_creds_for_exec`) in pods labelled
+   `heals.dev/patient`. It keeps the execs whose caller is a shell: the
+   shell running `id` and `uname`. Each match is counted in
+   `tetragon_policy_events_total`, with the namespace, workload, pod and
+   binary as labels. The policy doesn't match the exec *of* the shell
+   because, under `kubectl exec`, runc makes that exec before the process
+   belongs to the pod. Tetragon then counts it with no namespace or pod (seen
+   on kind), so heals couldn't tell whose it is.
+2. **Alert.** Prometheus scrapes Tetragon. The rule `TetragonShellExec`
+   sets `heals_patient` from the namespace and `heals_subject` to
+   `pod/<name>`.
+3. **heals.** Alertmanager's webhook, as above.
+
+Seen on kind (Docker Desktop), 12 Dec 2026. The kprobe loaded on Docker
+Desktop's kernel:
+
+```
+tetragon_policy_events_total{binary="/usr/bin/sh",hook="kprobe:security_bprm_creds_for_exec",namespace="shop-payments",pod="payments-789466778b-955pq",policy="heals-shell-exec",workload="payments"} 2
+incident 4898608b-...: vital TetragonShellExec pod/payments-789466778b-955pq (critical), open, 1 signals, opened by ingest:token
+```
+
+Tetragon's JSON events (the `export-stdout` container) carry more: the
+full process tree and the binary's arguments. Shipping them to heals as
+OTLP logs, through Fluent Bit or Vector, is the richer path. The metric is
+enough to open the incident.
+
 ## What heals does
 
 Today, heals opens the incident and keeps the Falco fields with the signal.
@@ -80,9 +118,6 @@ the response with it. It also notes that the playground's heal-k8s role
 lacks the permissions to isolate (networkpolicies create and delete, pods
 patch).
 
-Tetragon would be a second detector for the same event. It isn't in this
-recipe, and it is untested.
-
 On k3s (`CLUSTER=k3s`): written, untested. Falco's container collector
 already lists k3s's containerd socket.
 
@@ -95,6 +130,14 @@ already lists k3s's containerd socket.
 - [install.sh](install.sh): [lib/alerting/](../../lib/alerting/) (the
   prometheus-community/prometheus chart 31.2.0), then Falco. It fails if
   Falco can't open its eBPF probe.
+- [tetragon-values.yaml](tetragon-values.yaml): the cilium/tetragon chart
+  1.8.0, with metrics scraped by Prometheus.
+- [tetragon-policy.yaml](tetragon-policy.yaml): the TracingPolicy.
+- [tetragon-rules.yml](tetragon-rules.yml): the Prometheus alert rule.
+- [install-tetragon.sh](install-tetragon.sh): lib/alerting, Tetragon, the
+  policy and the rule.
+- [check-tetragon.sh](check-tetragon.sh): asserts heals' incident from
+  Tetragon.
 - [break.sh](break.sh): the `kubectl exec -it`.
 - [check.sh](check.sh): asserts heals' incident for payments, with that
   source, opened through HTTP ingest.

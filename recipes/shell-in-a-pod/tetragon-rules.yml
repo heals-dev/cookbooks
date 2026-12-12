@@ -1,0 +1,24 @@
+# Prometheus alert rule: Tetragon's heals-shell-exec policy matched in a shop
+# namespace. heals_patient comes from the namespace (shop-<patient>),
+# heals_subject is pod/<name>. Fires while matches keep being counted, and
+# for 10 minutes after a new series appears (increase() can't see a
+# counter's first sample).
+groups:
+  - name: heals-shell-in-a-pod-tetragon
+    rules:
+      - alert: TetragonShellExec
+        expr: |
+          label_replace(label_replace(
+            sum by (namespace, workload, pod) (
+              increase(tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"}[10m]) > 0
+              or
+              (tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"}
+                unless tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"} offset 10m)
+            ),
+            "heals_patient", "$1", "namespace", "shop-(.+)"),
+            "heals_subject", "pod/$1", "pod", "(.+)")
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tetragon: a shell was executed in {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "kubectl -n kube-system logs ds/tetragon -c export-stdout | grep {{ $labels.pod }}"
