@@ -1,0 +1,17 @@
+# kyverno/kyverno 3.10.0 (Kyverno v1.20.0), one replica of each controller,
+# with the admission controller's metrics scraped by the recipes' Prometheus
+# (lib/alerting: its kubernetes-service-endpoints job reads these
+# annotations). Policies come from the recipes, in Audit mode: Kyverno lets
+# the resource in and records the failure.
+admissionController:
+  replicas: 1
+  metricsService:
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "8000"
+backgroundController:
+  replicas: 1
+cleanupController:
+  enabled: false
+reportsController:
+  replicas: 1

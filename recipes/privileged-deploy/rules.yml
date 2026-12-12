@@ -1,0 +1,26 @@
+# Prometheus alert rule: Kyverno recorded a privileged container in a shop
+# namespace (kyverno_validating_policy_results_total, Kyverno v1.20's metric
+# for ValidatingPolicy results). The patient comes from the namespace
+# (shop-<patient>), so every alert carries heals_patient. Fires while
+# failures keep being counted, and for 10 minutes after a failure series
+# first appears (increase() can't see a counter's first sample).
+groups:
+  - name: heals-privileged-deploy
+    rules:
+      - alert: KyvernoPrivilegedContainer
+        expr: |
+          label_replace(
+            sum by (resource_namespace, policy_name, resource_kind) (
+              increase(kyverno_validating_policy_results_total{policy_name="heals-disallow-privileged", result="fail", resource_namespace=~"shop-.+"}[10m]) > 0
+              or
+              (kyverno_validating_policy_results_total{policy_name="heals-disallow-privileged", result="fail", resource_namespace=~"shop-.+"}
+                unless kyverno_validating_policy_results_total{policy_name="heals-disallow-privileged", result="fail", resource_namespace=~"shop-.+"} offset 10m)
+            ),
+            "heals_patient", "$1", "resource_namespace", "shop-(.+)"
+          )
+        labels:
+          severity: error
+          heals_subject: heals-disallow-privileged
+        annotations:
+          summary: "Kyverno (Audit) let in a privileged {{ $labels.resource_kind }} in {{ $labels.resource_namespace }}"
+          description: "Policy {{ $labels.policy_name }}. See: kubectl -n {{ $labels.resource_namespace }} get policyreports"

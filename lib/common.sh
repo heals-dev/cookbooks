@@ -42,7 +42,7 @@ need() {
 # The playground must be up: its cluster, and its healer with an ingest token.
 need_playground() {
   if [ "$CLUSTER" = kind ]; then
-    kind get clusters 2>/dev/null | grep -qx "$cluster" || die "no kind cluster $cluster: run tools/dev/playground.sh up in heals-dev/app"
+    grep -qx "$cluster" <<<"$(kind get clusters 2>/dev/null)" || die "no kind cluster $cluster: run tools/dev/playground.sh up in heals-dev/app"
   else
     kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}' 2>/dev/null | grep -q k3s ||
       die "CLUSTER=k3s but the current kubeconfig context isn't a k3s cluster"

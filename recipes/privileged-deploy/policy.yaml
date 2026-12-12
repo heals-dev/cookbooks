@@ -1,0 +1,35 @@
+# Kyverno ValidatingPolicy (CEL), Audit only: a privileged container is let
+# in and recorded as a failure (policy report, and the
+# kyverno_policy_results_total metric the alert rule reads). Kyverno writes
+# the matching Deployment rule itself (autogen), so the rollout is flagged as
+# well as its pods. Kyverno v1.20 no longer runs kyverno.io/v1 ClusterPolicy.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: heals-disallow-privileged
+spec:
+  validationActions: [Audit]
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  autogen:
+    podControllers:
+      controllers: [deployments]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: shop-namespaces
+      expression: "object.metadata.namespace.startsWith('shop-')"
+  validations:
+    - message: "Privileged containers are not allowed (securityContext.privileged)."
+      expression: >-
+        object.spec.containers.all(c,
+          !has(c.securityContext) || !has(c.securityContext.privileged) || c.securityContext.privileged == false)
+        && (!has(object.spec.initContainers) || object.spec.initContainers.all(c,
+          !has(c.securityContext) || !has(c.securityContext.privileged) || c.securityContext.privileged == false))

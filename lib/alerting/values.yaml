@@ -1,0 +1,73 @@
+# prometheus-community/prometheus 31.2.0 (Prometheus v3.17.0, Alertmanager
+# subchart v0.35.1): the smallest Prometheus and Alertmanager that carry a
+# detector's metrics to heals. Alertmanager's one receiver is the healer's
+# Alertmanager webhook (HTTP ingest) on this machine. install.sh fills in
+# the address pods reach it at (lib/common.sh: host.docker.internal under
+# kind, 192.168.5.2 under Lima). The ingest token is the playground's, from
+# a Secret install.sh makes (heals-ingest, key token).
+server:
+  global:
+    scrape_interval: 15s
+    evaluation_interval: 15s
+  persistentVolume:
+    enabled: false
+  retention: 6h
+  # Each recipe adds its alert rules as one key of this ConfigMap
+  # (lib/alerting/add-rules.sh).
+  extraConfigmapMounts:
+    - name: heals-rules
+      mountPath: /etc/heals-rules
+      configMap: heals-rules
+      readOnly: true
+
+configmapReload:
+  prometheus:
+    extraVolumeDirs:
+      - /etc/heals-rules
+    extraConfigmapMounts:
+      - name: heals-rules
+        mountPath: /etc/heals-rules
+        configMap: heals-rules
+        readOnly: true
+
+serverFiles:
+  prometheus.yml:
+    rule_files:
+      - /etc/heals-rules/*.yml
+
+alertmanager:
+  enabled: true
+  persistence:
+    enabled: false
+  extraSecretMounts:
+    - name: heals-ingest
+      mountPath: /etc/heals-ingest
+      secretName: heals-ingest
+      readOnly: true
+  config:
+    route:
+      receiver: heals
+      # One notification per patient and alert; heals splits a mixed one by
+      # heals_patient anyway.
+      group_by: [heals_patient, alertname]
+      group_wait: 5s
+      group_interval: 30s
+      repeat_interval: 5m
+    receivers:
+      - name: heals
+        webhook_configs:
+          - url: http://@HEALS_HOST@:17480/ingest/alertmanager
+            # heals closes an incident when its signals stop; resolved
+            # notifications are skipped, so don't send them.
+            send_resolved: false
+            http_config:
+              authorization:
+                type: Bearer
+                credentials_file: /etc/heals-ingest/token
+
+kube-state-metrics:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
