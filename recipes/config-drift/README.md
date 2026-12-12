@@ -1,4 +1,4 @@
-# Config drift (needs: drift pack)
+# Config drift
 
 **Detector:** AIDE or auditd on the edge host.
 **Break it:** edit nginx.conf with no change record.

@@ -1,0 +1,48 @@
+# falcosecurity/falco 9.2.2 (Falco 0.45.2, Falcosidekick 2.35.1).
+# Falco with the modern eBPF probe (needs a kernel with BTF, 5.8 or later);
+# Falcosidekick posts each event to the recipes' Alertmanager (lib/alerting),
+# whose webhook forwards it to heals. heals_patient comes from the pod's own
+# heals.dev/patient label (every shop pod carries it), read by Falco's
+# container plugin from the container runtime.
+driver:
+  kind: modern_ebpf
+tty: true
+falco:
+  json_output: true
+  # Falco's default rule "Terminal shell in container" matches the same
+  # event first; with "first" (the default) ours would never fire.
+  rule_matching: all
+  # Only our rule's file and the default rules; heals gets only what our
+  # rule's output names.
+  rules_files:
+    - /etc/falco/falco_rules.yaml
+    - /etc/falco/rules.d
+customRules:
+  heals-shell.yaml: |-
+    # A shell with a terminal in a heals patient's container: kubectl exec -it.
+    - rule: heals shell in a patient pod
+      desc: An interactive shell started in a container of a pod labelled heals.dev/patient.
+      condition: >
+        spawned_process and container and proc.name in (shell_binaries)
+        and proc.tty != 0 and k8s.pod.label[heals.dev/patient] != ""
+      output: >
+        Shell in patient pod (patient=%k8s.pod.label[heals.dev/patient] ns=%k8s.ns.name
+        pod=%k8s.pod.name container=%container.name image=%container.image.repository
+        digest=%container.image.digest shell=%proc.name parent=%proc.pname user=%user.name
+        cmdline=%proc.cmdline)
+      priority: CRITICAL
+      tags: [heals, container, shell, mitre_execution]
+falcosidekick:
+  enabled: true
+  config:
+    # The output fields' names, with brackets: k8s.pod.label[heals.dev/patient].
+    # Alertmanager labels take [a-zA-Z0-9_] only; this template field gives
+    # heals the label it reads.
+    templatedfields: 'heals_patient:{{ index . "k8s.pod.label[heals.dev/patient]" }},heals_subject:pod/{{ index . "k8s.pod.name" }}'
+    alertmanager:
+      hostport: http://prometheus-alertmanager.monitoring.svc:9093
+      # Alertmanager 0.27+ serves only the v2 API.
+      endpoint: /api/v2/alerts
+      minimumpriority: critical
+      # A shell is one event: let the alert expire after 5 minutes.
+      expireafter: "300"

@@ -1,4 +1,4 @@
-# Shirudo observes, heals responds (needs: lab VM, security class)
+# Shirudo observes, heals responds
 
 **Detector:** [Shirudo](https://github.com/shirudo-dev/shirudo) `kernel-obs` (eBPF: process execution, network, DNS answers, privilege changes, watched file opens), exporting OTLP straight into heals' OTLP ingest.
 **Where:** a dedicated lab VM. Shirudo needs its patched bpf-next kernel, a TPM 2.0 and its own boot path, and says it is not production-ready yet; it doesn't run under kind on a laptop.

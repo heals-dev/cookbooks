@@ -1,4 +1,4 @@
-# Poison message (works today)
+# Poison message
 
 **Detector:** the payments service itself (Python SDK): a message it can't
 decode, after 3 failed deliveries.
