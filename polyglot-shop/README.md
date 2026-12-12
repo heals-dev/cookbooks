@@ -13,6 +13,10 @@ cookbooks root:
 ./playground.sh down               # delete the cluster, stop the healer
 ```
 
+Recording: [demo.cast](demo.cast), a real `./playground.sh up` and
+`status` on kind, with idle time capped at 1 s (play it with
+`asciinema play polyglot-shop/demo.cast`).
+
 Needs Docker Desktop, kind (or k3s, see [../clusters/k3s.md](../clusters/k3s.md)),
 kubectl, openssl, rsync, python3, and mise with heals-dev/app's Erlang and
 Elixir (`mise install` in app) for the healer. heals-dev/app and the SDK
