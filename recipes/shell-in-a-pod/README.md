@@ -55,6 +55,8 @@ Seen on kind (Docker Desktop), 12 Dec 2026:
 incident f5a3cc50-...: vital heals shell in a patient pod pod/payments-789466778b-lck6j (critical), open, 1 signals, opened by ingest:token
 ```
 
+Recording: [demo.cast](demo.cast)
+
 Two settings the recipe depends on:
 
 - **`rule_matching: all`.** Falco's default rule `Terminal shell in
