@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Asserts that heals opened an incident for payments from the Falco event
 # (source: the Falco rule's name, sent through HTTP ingest) within the last
-# WINDOW minutes (default 15). Waits up to 2 minutes.
+# WINDOW minutes (default 5). Waits up to 2 minutes.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$here/../../lib/common.sh"
 need docker
-since=$(( $(db_now) - ${WINDOW:-15} * 60 * 1000000 ))
+since=$(( $(db_now) - ${WINDOW:-5} * 60 * 1000000 ))
 # Falcosidekick names the alert (alertname) after the Falco rule.
 source_name="${SOURCE:-heals shell in a patient pod}"
 say "waiting for heals' incident: patient payments, source $source_name"

@@ -118,8 +118,13 @@ the response with it. It also notes that the playground's heal-k8s role
 lacks the permissions to isolate (networkpolicies create and delete, pods
 patch).
 
-On k3s (`CLUSTER=k3s`): written, untested. Falco's container collector
-already lists k3s's containerd socket.
+Both detectors also work on k3s v1.37.3+k3s1 in Lima (`CLUSTER=k3s`,
+Ubuntu 24.04 kernel 6.8), 12 Dec 2026:
+
+```
+incident 5bde06ee-...: vital heals shell in a patient pod pod/payments-6b68d967f4-xxmcg (critical), open, 1 signals, opened by ingest:token
+incident ecfd951e-...: vital TetragonShellExec pod/payments-6b68d967f4-xxmcg (critical), open, 1 signals, opened by ingest:token
+```
 
 ## Files
 

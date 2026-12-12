@@ -61,8 +61,12 @@ missing:
   privileged pod that runs fine produces none.
 - The Kyverno policy report isn't captured into the incident as evidence.
 
-On k3s (`CLUSTER=k3s`): written, untested. Nothing in the recipe depends
-on kind.
+Also seen on k3s v1.37.3+k3s1 in Lima (`CLUSTER=k3s`, Cilium as CNI), 12
+Dec 2026:
+
+```
+incident 320147ad-...: vital KyvernoPrivilegedContainer heals-disallow-privileged (error), open, 2 signals, opened by ingest:token
+```
 
 ## Files
 

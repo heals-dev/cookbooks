@@ -87,7 +87,12 @@ allowed. It also notes two limits:
 - it cuts checkout's own calls to payments;
 - the playground's heal-k8s role can't create NetworkPolicies.
 
-On k3s: written, untested.
+Also seen on k3s v1.37.3+k3s1 in Lima, started without flannel, with
+Cilium installed by `CLUSTER=k3s cluster.sh`, 12 Dec 2026:
+
+```
+incident c32cef52-...: vital HubbleNewEgress 1.1.1.1 (warning), open, 1 signals, opened by ingest:token
+```
 
 ## Files
 

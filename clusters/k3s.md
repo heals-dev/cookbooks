@@ -79,7 +79,14 @@ arm64):
 - poison-message's and bad-deploy's `run.sh` passed;
 - `down` removed the shop.
 
-The security recipes are written for k3s but untested there.
+A second run, on a VM started without flannel and with Cilium installed by
+`CLUSTER=k3s recipes/new-egress/cluster.sh`, ran the security recipes end
+to end. Each opened its incident in heals through the Alertmanager
+webhook:
+
+- privileged-deploy (Kyverno);
+- shell-in-a-pod (Falco and Tetragon; kernel 6.8 has the BTF both need);
+- new-egress (Hubble).
 
 ```sh
 CLUSTER=k3s ./playground.sh up
