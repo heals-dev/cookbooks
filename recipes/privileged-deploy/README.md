@@ -44,6 +44,8 @@ Seen on kind, 12 Dec 2026:
 incident d3c90843-...: vital KyvernoPrivilegedContainer heals-disallow-privileged (error), open, 2 signals, opened by ingest:token
 ```
 
+Recording: [demo.cast](demo.cast)
+
 ## What heals does
 
 Today, heals opens the incident and keeps the alert's labels and
