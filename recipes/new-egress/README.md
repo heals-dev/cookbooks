@@ -63,6 +63,8 @@ Seen on kind with Cilium, 12 Dec 2026. A fetch of 1.1.1.1 and then one of
 5245a7c0-...|HubbleNewEgress|1.0.0.1|1|ingest:token
 ```
 
+Recording: [demo.cast](demo.cast)
+
 One series per destination IP is fine for the shop's few pods. In a large
 cluster, limit `destination_ip` to the workloads you watch, or alert on
 Hubble's `drop` metric behind a default-deny egress policy.
