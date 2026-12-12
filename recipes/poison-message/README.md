@@ -51,6 +51,8 @@ d2f245dc  payments      crash payments-consumer payments                        
     payments dead_letters: 0 before, 1 now (["poison_1"])
 ```
 
+Recording: [demo.cast](demo.cast)
+
 The same run passed on k3s v1.37.3+k3s1 in Lima (`CLUSTER=k3s`), with
 treatment `kept` and `dead_letters` `["poison_1"]`.
 
