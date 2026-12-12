@@ -1,0 +1,41 @@
+# A Lima VM with k3s for the cookbooks (Lima 2.1.1, k3s v1.37.3+k3s1).
+#
+#   limactl start --name heals-k3s clusters/lima-k3s.yaml
+#   limactl start --name heals-k3s --set '.param.k3sExec="--flannel-backend=none --disable-network-policy"' clusters/lima-k3s.yaml   # for Cilium
+#   export KUBECONFIG="$HOME/.lima/heals-k3s/copied-from-guest/kubeconfig.yaml"
+#
+# Pods reach the Mac as 192.168.5.2 (Lima's host address, host.lima.internal
+# inside the VM), which Lima forwards to the Mac's loopback.
+minimumLimaVersion: 2.0.0
+base: template:_images/ubuntu-lts
+cpus: 4
+memory: 8GiB
+disk: 30GiB
+mounts: []
+containerd:
+  system: false
+  user: false
+param:
+  k3sVersion: v1.37.3+k3s1
+  k3sExec: ""
+provision:
+  - mode: system
+    script: |
+      #!/bin/sh
+      set -eux
+      if [ ! -d /var/lib/rancher/k3s ]; then
+        curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{.Param.k3sVersion}}" \
+          INSTALL_K3S_EXEC="server --write-kubeconfig-mode 644 {{.Param.k3sExec}}" sh -
+      fi
+probes:
+  - script: |
+      #!/bin/bash
+      set -eux -o pipefail
+      if ! timeout 60s bash -c "until test -f /etc/rancher/k3s/k3s.yaml; do sleep 3; done"; then
+        echo >&2 "k3s is not running yet"
+        exit 1
+      fi
+copyToHost:
+  - guest: /etc/rancher/k3s/k3s.yaml
+    host: "{{.Dir}}/copied-from-guest/kubeconfig.yaml"
+    deleteOnStop: true

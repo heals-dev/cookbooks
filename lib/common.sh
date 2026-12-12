@@ -1,10 +1,10 @@
 # Shared by the recipes' scripts (sourced, not run). It talks to the heals
-# playground from heals-dev/app: its kind cluster, its own kubeconfig, its
-# healer on this machine and the healer's database in the dev Postgres.
+# playground (playground.sh, next to this lib/): its cluster, its healer on
+# this machine and the healer's database in heals-dev/app's dev Postgres.
 # shellcheck shell=bash disable=SC2034  # variables are for the scripts that source this
 
 cookbooks="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-heals_app="${HEALS_APP:-$cookbooks/../app}"
+playground="$cookbooks/playground.sh"
 heals_state="${HEALS_PLAYGROUND_STATE:-$HOME/.cache/heals-playground}"
 heals_ingest_port="${HEALS_PLAYGROUND_INGEST_PORT:-17480}"
 heals_pg=heals-dev-postgres-1
@@ -14,7 +14,7 @@ cluster=heals-playground
 # CLUSTER=kind (default): the playground's kind cluster on Docker Desktop,
 # with its own kubeconfig. CLUSTER=k3s: an existing k3s cluster, by the
 # current kubeconfig context (KUBECONFIG as you set it); see clusters/k3s.md.
-CLUSTER="${CLUSTER:-kind}"
+export CLUSTER="${CLUSTER:-kind}"
 case "$CLUSTER" in
   kind) export KUBECONFIG="${HEALS_PLAYGROUND_KUBECONFIG:-$HOME/.kube/heals-playground}" ;;
   k3s) : ;;
@@ -42,7 +42,7 @@ need() {
 # The playground must be up: its cluster, and its healer with an ingest token.
 need_playground() {
   if [ "$CLUSTER" = kind ]; then
-    grep -qx "$cluster" <<<"$(kind get clusters 2>/dev/null)" || die "no kind cluster $cluster: run tools/dev/playground.sh up in heals-dev/app"
+    grep -qx "$cluster" <<<"$(kind get clusters 2>/dev/null)" || die "no kind cluster $cluster: run ./playground.sh up"
   else
     kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}' 2>/dev/null | grep -q k3s ||
       die "CLUSTER=k3s but the current kubeconfig context isn't a k3s cluster"

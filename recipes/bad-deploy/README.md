@@ -1,32 +1,31 @@
 # Bad deploy
 
 A new checkout revision panics 3 s after it starts. heal-k8s sees the crash
-loop and reports it. heals then has heal-k8s roll checkout back to the
-revision that worked (`rollback_rollout`).
+loop and reports it. heals has heal-k8s roll checkout back to the revision
+that worked.
 
-**Detector:** heal-k8s, which watches the checkout deployment's pods.
-**Break it:** `tools/dev/playground.sh fault bad_deploy`, which sets
-`RELEASE=v2 FAULT=crash` on checkout.
-**heals does:** runs the runbook `checkout/crash_loop_after_deploy`. Its
-executor and only sender is heal-k8s (`probe:k8s`). The runbook rolls the
-deployment back to its previous revision.
+## What you need
+
+- The playground up: `./playground.sh up` from the cookbooks root (or
+  `CLUSTER=k3s ./playground.sh up`).
+- The heal-k8s role in
+  [polyglot-shop/deploy/heal-k8s.yaml](../../polyglot-shop/deploy/heal-k8s.yaml)
+  must grant `get` and `list` on NetworkPolicies. `rollback_rollout`
+  first checks that no isolation holds the deployment, which means listing
+  NetworkPolicies (since app `c26cd24`). Without that permission, heal-k8s
+  refuses the step (`rejected:invalid_params`). `run.sh` checks for the
+  permission and stops before it breaks anything.
+- `kubectl`, `docker`, `jq`.
 
 ## Run it
-
-You need the playground up (`tools/dev/playground.sh up` in heals-dev/app)
-and app at or after `0fbb814`. Since `c26cd24`, `rollback_rollout` first
-checks that no isolation holds the deployment, which means listing
-NetworkPolicies. `0fbb814` gives the playground's heal-k8s role permission
-to read them. Without it, heal-k8s refuses the step
-(`rejected:invalid_params`) and `run.sh` stops with that message before it
-breaks anything.
 
 ```sh
 recipes/bad-deploy/run.sh
 ```
 
-It runs the fault through the playground, then checks the outcome. It
-exits non-zero if any check fails:
+It runs `./playground.sh fault bad_deploy`, which sets `RELEASE=v2
+FAULT=crash` on checkout. Then it checks the outcome and exits non-zero if
+any check fails:
 
 - the `checkout/crash_loop_after_deploy` treatment is `kept`, and its
   executor was `probe:k8s`;
@@ -36,12 +35,34 @@ exits non-zero if any check fails:
 - checkout is rolled out and available;
 - the load generator's success rate over the last 10 s is back to 100%.
 
-Tested on kind (Docker Desktop), 12 Dec 2026, with app `0fbb814`: all checks
-pass. Before that fix, the healer proposed the rollback twice, heal-k8s
-refused both (`invalid_params`), and a third proposal was denied as
-`flapping`. The flapping guard counts treatments of the same fingerprint
-over 10 minutes. After a failed run, wait 10 minutes before you run the
-recipe again.
+## What happens
 
-`CLUSTER=k3s` is refused: the playground's faults need its kind cluster
-(see [clusters/k3s.md](../../clusters/k3s.md)).
+1. **Detector.** heal-k8s watches the shop's pods. It reports a `crash`
+   for `deployment/checkout` (subject `container/app`) over the probe link,
+   with mutual TLS, as `probe:k8s`.
+2. **heals.** The runbook `checkout/crash_loop_after_deploy` in
+   [polyglot-shop/healer/playground.exs](../../polyglot-shop/healer/playground.exs)
+   matches. Its executor and only sender is `probe:k8s`, so checkout's own
+   SDK can't trigger a rollback. heal-k8s runs `rollback_rollout`, and the
+   healer verifies the treatment and keeps it.
+
+Seen on kind (Docker Desktop), 12 Dec 2026, from cookbooks:
+
+```
+    checkout/crash_loop_after_deploy treatment: kept probe:k8s
+    after: revision 3, RELEASE=v1, FAULT=, image heals-playground/checkout:e8a4a078b490
+```
+
+If a run fails, wait 10 minutes before you try again. The healer's
+flapping guard denies a third treatment of the same fingerprint within 10
+minutes (seen when the NetworkPolicy permission was missing).
+
+## What heals does
+
+Today, it does all of the above with no human involved: the remedy is
+reversible, and heal-k8s checks that the rollout is recent (within an hour
+by default).
+
+## Files
+
+- [run.sh](run.sh): the permission check, the fault, then the checks.

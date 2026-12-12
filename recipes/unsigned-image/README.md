@@ -1,4 +1,4 @@
-# Unsigned image (needs: signed known-good)
+# Unsigned image
 
 **Detector:** cosign verification (or Kyverno verifyImages in audit mode).
 **Break it:** push an unsigned checkout image under the same tag and roll it out.

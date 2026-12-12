@@ -3,15 +3,13 @@
 # revision that panics 3 s after start), then checks that heal-k8s rolled it
 # back. Exits non-zero if the outcome is wrong.
 #
-# Needs the playground up (tools/dev/playground.sh up in heals-dev/app;
-# HEALS_APP points at that checkout, default ../app next to this repo).
+# Needs the playground up (./playground.sh up, kind or CLUSTER=k3s).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$here/../../lib/common.sh"
 need kubectl docker jq
 need_playground
-[ "$CLUSTER" = kind ] || die "the playground's faults run on its kind cluster only (see clusters/k3s.md)"
 
 deploy() { kubectl -n shop-checkout get deploy checkout -o json; }
 release() { deploy | jq -r '.spec.template.spec.containers[0].env[] | select(.name == "RELEASE") | .value'; }
@@ -26,8 +24,8 @@ image() { deploy | jq -r '.spec.template.spec.containers[0].image'; }
 if [ "$(kubectl auth can-i list networkpolicies.networking.k8s.io -n shop-checkout \
   --as system:serviceaccount:heals:heal-k8s 2>/dev/null)" != yes ]; then
   die "heal-k8s may not list NetworkPolicies in shop-checkout, so rollback_rollout is refused (invalid_params).
-  This recipe needs heals-dev/app at or after 0fbb814 (the playground's heal-k8s-act role reads
-  NetworkPolicies): update app, then tools/dev/playground.sh up again."
+  The playground's heal-k8s-act role (polyglot-shop/deploy/heal-k8s.yaml) must grant
+  networkpolicies get and list: update cookbooks, then ./playground.sh up again."
 fi
 
 since="$(db_now)"
@@ -36,7 +34,7 @@ note "before: revision $rev0, RELEASE=$rel0, image $img0"
 [ -z "$(fault_env)" ] || die "checkout already runs with FAULT set: roll it back first"
 
 say "fault bad_deploy (follows the heal until every incident of the fault has closed)"
-HEALS_PLAYGROUND_REPORTS=0 "$heals_app/tools/dev/playground.sh" fault bad_deploy
+HEALS_PLAYGROUND_REPORTS=0 "$playground" fault bad_deploy
 
 say "checks"
 fail=0

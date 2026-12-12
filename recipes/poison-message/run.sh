@@ -2,15 +2,13 @@
 # Poison message, end to end: runs the playground's poison fault, then checks
 # the outcome with real queries. Exits non-zero if heals didn't heal it.
 #
-# Needs the playground up (tools/dev/playground.sh up in heals-dev/app;
-# HEALS_APP points at that checkout, default ../app next to this repo).
+# Needs the playground up (./playground.sh up, kind or CLUSTER=k3s).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$here/../../lib/common.sh"
 need kubectl docker jq
 need_playground
-[ "$CLUSTER" = kind ] || die "the playground's faults run on its kind cluster only (see clusters/k3s.md)"
 
 status() { kubectl get --raw "/api/v1/namespaces/shop-payments/services/payments:http/proxy/status"; }
 stats() { kubectl get --raw /api/v1/namespaces/shop-loadgen/services/loadgen:http/proxy/stats; }
@@ -18,7 +16,7 @@ stats() { kubectl get --raw /api/v1/namespaces/shop-loadgen/services/loadgen:htt
 since="$(db_now)"
 dead0="$(status | jq '.dead_letters | length')"
 say "fault poison (follows the heal until every incident of the fault has closed)"
-HEALS_PLAYGROUND_REPORTS=0 "$heals_app/tools/dev/playground.sh" fault poison
+HEALS_PLAYGROUND_REPORTS=0 "$playground" fault poison
 
 say "checks"
 fail=0
