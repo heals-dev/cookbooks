@@ -71,6 +71,16 @@ Lima's default VM does.
 
 ## The playground on k3s
 
+Tested on 12 Dec 2026 with Lima 2.1.1 and k3s v1.37.3+k3s1 (Ubuntu 24.04,
+arm64):
+
+- `up` linked every probe over mutual TLS to the healer at 192.168.5.2,
+  using the certificate's `IP:` SAN, and the flow came up;
+- poison-message's and bad-deploy's `run.sh` passed;
+- `down` removed the shop.
+
+The security recipes are written for k3s but untested there.
+
 ```sh
 CLUSTER=k3s ./playground.sh up
 CLUSTER=k3s recipes/poison-message/run.sh
