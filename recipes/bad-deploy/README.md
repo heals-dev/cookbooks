@@ -53,6 +53,8 @@ Seen on kind (Docker Desktop), 12 Dec 2026, from cookbooks:
     after: revision 3, RELEASE=v1, FAULT=, image heals-playground/checkout:e8a4a078b490
 ```
 
+Recording: [demo.cast](demo.cast)
+
 Every check also passed on k3s v1.37.3+k3s1 in Lima (`CLUSTER=k3s`).
 
 If a run fails, wait 10 minutes before you try again. The healer's
