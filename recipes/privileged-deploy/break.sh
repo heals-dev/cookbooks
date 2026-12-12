@@ -8,6 +8,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$here/../../lib/common.sh"
 need kubectl
+mark_break privileged-deploy
 say "checkout: new revision with securityContext.privileged: true"
 kubectl -n shop-checkout patch deployment checkout --type json \
   -p '[{"op": "add", "path": "/spec/template/spec/containers/0/securityContext/privileged", "value": true},

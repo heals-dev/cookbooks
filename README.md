@@ -57,7 +57,7 @@ For k3s, put `CLUSTER=k3s` in front of each command. `./playground.sh fault
 | [shell-in-a-pod](recipes/shell-in-a-pod/README.md) | Falco 0.45 (modern eBPF); Tetragon 1.8 | Falcosidekick, Alertmanager webhook; Tetragon metrics, Prometheus rule, Alertmanager webhook | opens an incident; quarantine needs the security class and a quarantine remedy | tested on kind and k3s (Lima) |
 | [new-egress](recipes/new-egress/README.md) | Cilium 1.20 with Hubble | Hubble metrics, Prometheus rule, Alertmanager webhook | opens an incident; denying egress needs the security class and an egress remedy | tested on kind and k3s (Lima), Cilium as CNI |
 | [privileged-deploy](recipes/privileged-deploy/README.md) | Kyverno 1.20, audit mode | Kyverno metrics, Prometheus rule, Alertmanager webhook | opens an incident; the rollback proposal needs the security class | tested on kind and k3s (Lima) |
-| [unsigned-image](recipes/unsigned-image/README.md) | cosign | not written yet | refusing unsigned digests needs signed known-good | written as a summary only |
+| [unsigned-image](recipes/unsigned-image/README.md) | cosign, Kyverno 1.20 ImageValidatingPolicy (audit) | Kyverno metrics, Prometheus rule, Alertmanager webhook | opens an incident; refusing unsigned digests needs signed known-good | tested on kind |
 | [config-drift](recipes/config-drift/README.md) | AIDE, auditd | not written yet | restoring known-good config needs the drift pack | written as a summary only |
 | [shirudo-observe](recipes/shirudo-observe/README.md) | Shirudo (eBPF) | OTLP | containment needs a lab VM and the security class | written as a summary only |
 

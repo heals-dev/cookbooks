@@ -7,6 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$here/../../lib/common.sh"
 need kubectl
+mark_break new-egress
 target="${TARGET:-1.1.1.1}"
 pod="$(kubectl -n shop-checkout get pods -l heals.dev/patient=checkout -o jsonpath='{.items[0].metadata.name}')"
 say "shop-checkout/$pod -> http://$target/ (ephemeral container, busybox 1.37.0)"

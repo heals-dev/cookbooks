@@ -62,19 +62,32 @@ psql_q() {
 # The healer's clock mark (microseconds), to look only at what comes after.
 db_now() { psql_q "select floor(extract(epoch from now() at time zone 'utc')*1000000)::bigint"; }
 
+# A recipe's break.sh records when it broke things (mark_break NAME), and its
+# check.sh looks only at signals heals received after that (since_break NAME),
+# so an earlier run's incident never passes for this one. Without a mark,
+# the last WINDOW minutes (default 5).
+mark_break() { db_now >"$heals_state/break-$1.mark"; }
+since_break() {
+  local m
+  m="$(cat "$heals_state/break-$1.mark" 2>/dev/null || true)"
+  case "$m" in '' | *[!0-9]*) echo $(( $(db_now) - ${WINDOW:-5} * 60 * 1000000 )) ;; *) echo "$m" ;; esac
+}
+
 # wait_incident PATIENT SOURCE SINCE TIMEOUT_S: prints the incident row
-# (id|kind|source|subject|severity|status|signals|opener) once one for that
-# patient and source was opened after SINCE (a db_now mark); fails on timeout.
+# (id|kind|source|subject|severity|status|signals|opener) once heals has
+# received a signal for that patient and source after SINCE (a db_now mark);
+# fails on timeout.
 wait_incident() {
   local patient="$1" source="$2" since="$3" timeout="${4:-300}" row="" end=$((SECONDS + ${4:-300}))
   while [ $SECONDS -lt $end ]; do
-    row="$(psql_q "select id, kind, source, coalesce(subject, ''), severity, status, signal_count, coalesce(opener, '')
-      from incidents where patient = :'p' and source = :'s'
-        and floor(extract(epoch from inserted_at)*1000000) > :'since'::bigint
-      order by inserted_at desc limit 1" p="$patient" s="$source" since="$since")"
+    row="$(psql_q "select i.id, i.kind, i.source, coalesce(i.subject, ''), i.severity, i.status, i.signal_count, coalesce(i.opener, '')
+      from incidents i where i.patient = :'p' and i.source = :'s'
+        and exists (select 1 from signal_events e where e.incident_id = i.id
+          and floor(extract(epoch from e.received_at)*1000000) > :'since'::bigint)
+      order by i.inserted_at desc limit 1" p="$patient" s="$source" since="$since")"
     [ -n "$row" ] && { printf '%s\n' "$row"; return 0; }
     sleep 5
   done
-  echo "no incident for patient $patient, source $source within ${timeout}s" >&2
+  echo "no signal for patient $patient, source $source within ${timeout}s" >&2
   return 1
 }

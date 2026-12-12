@@ -1,0 +1,53 @@
+# Kyverno ImageValidatingPolicy (Kyverno v1.20), Audit only: every image
+# from the local registry (heals-registry:5000) must carry a cosign
+# signature by the run's test key. An unsigned one is let in and recorded as
+# a failure (policy report, and the metric the alert rule reads). Kyverno
+# writes the matching Deployment rule itself (autogen).
+#
+# The public key is the run's, which install.sh fills in under key.data;
+# the key pair lives outside this repository ($HEALS_PLAYGROUND_STATE/cosign).
+# The registry is plain HTTP on kind's network (allowInsecureRegistry), and
+# signatures are made without a transparency log (insecureIgnoreTlog): a
+# local test key, not a production setup.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: heals-signed-images
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  autogen:
+    podControllers:
+      controllers: [deployments]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: shop-namespaces
+      expression: "object.metadata.namespace.startsWith('shop-')"
+  matchImageReferences:
+    - glob: "heals-registry:5000/*"
+  credentials:
+    allowInsecureRegistry: true
+  validationConfigurations:
+    mutateDigest: false
+    verifyDigest: false
+    required: false
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: |
+@COSIGN_PUBLIC_KEY@
+        ctlog:
+          insecureIgnoreTlog: true
+          insecureIgnoreSCT: true
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: "The image is not signed by the shop's key."

@@ -1,0 +1,25 @@
+# Prometheus alert rule: Kyverno found an image in a shop namespace that the
+# shop's key didn't sign (kyverno_image_validating_policy_results_total,
+# Kyverno v1.20's metric for ImageValidatingPolicy results). heals_patient
+# comes from the namespace (shop-<patient>). Fires while failures keep being
+# counted, and for 10 minutes after a failure series first appears.
+groups:
+  - name: heals-unsigned-image
+    rules:
+      - alert: KyvernoUnsignedImage
+        expr: |
+          label_replace(
+            sum by (resource_namespace, policy_name, resource_kind) (
+              increase(kyverno_image_validating_policy_results_total{policy_name="heals-signed-images", result="fail", resource_namespace=~"shop-.+"}[10m]) > 0
+              or
+              (kyverno_image_validating_policy_results_total{policy_name="heals-signed-images", result="fail", resource_namespace=~"shop-.+"}
+                unless kyverno_image_validating_policy_results_total{policy_name="heals-signed-images", result="fail", resource_namespace=~"shop-.+"} offset 10m)
+            ),
+            "heals_patient", "$1", "resource_namespace", "shop-(.+)"
+          )
+        labels:
+          severity: error
+          heals_subject: heals-signed-images
+        annotations:
+          summary: "Kyverno (Audit): an unsigned image runs in {{ $labels.resource_namespace }} ({{ $labels.resource_kind }})"
+          description: "kubectl -n {{ $labels.resource_namespace }} get policyreports -o yaml"
