@@ -58,7 +58,7 @@ For k3s, put `CLUSTER=k3s` in front of each command. `./playground.sh fault
 | [new-egress](recipes/new-egress/README.md) | Cilium 1.20 with Hubble | Hubble metrics, Prometheus rule, Alertmanager webhook | opens an incident; denying egress needs the security class and an egress remedy | tested on kind and k3s (Lima), Cilium as CNI |
 | [privileged-deploy](recipes/privileged-deploy/README.md) | Kyverno 1.20, audit mode | Kyverno metrics, Prometheus rule, Alertmanager webhook | opens an incident; the rollback proposal needs the security class | tested on kind and k3s (Lima) |
 | [unsigned-image](recipes/unsigned-image/README.md) | cosign, Kyverno 1.20 ImageValidatingPolicy (audit) | Kyverno metrics, Prometheus rule, Alertmanager webhook | opens an incident; refusing unsigned digests needs signed known-good | tested on kind |
-| [config-drift](recipes/config-drift/README.md) | AIDE, auditd | not written yet | restoring known-good config needs the drift pack | written as a summary only |
+| [config-drift](recipes/config-drift/README.md) | a ConfigMap hash watcher (AIDE or auditd on VMs) | Alertmanager v2 API, Alertmanager webhook | opens an incident; reverting to known-good needs a revert remedy (drift pack) | tested on kind (VM variant untested) |
 | [shirudo-observe](recipes/shirudo-observe/README.md) | Shirudo kernel-obs (eBPF) | OTLP/HTTP, OpenTelemetry Collector on the VM, heals OTLP ingest | would open an incident; containment needs the security class and a host executor | written, untested (needs a lab VM) |
 
 The recipes that work through the Alertmanager webhook share one Prometheus

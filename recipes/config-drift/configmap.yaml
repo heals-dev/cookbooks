@@ -1,0 +1,22 @@
+# A patient's configuration as a ConfigMap: checkout's feature flags in
+# flagd's format (the setup heal-k8s's set_flag remedy works on). Labelled
+# for the patient and for the drift watcher.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: checkout-flags
+  namespace: shop-checkout
+  labels:
+    heals.dev/patient: checkout
+    heals.dev/drift-watch: "true"
+data:
+  flags.flagd.json: |
+    {
+      "flags": {
+        "fast-checkout": {
+          "state": "ENABLED",
+          "variants": { "on": true, "off": false },
+          "defaultVariant": "off"
+        }
+      }
+    }
