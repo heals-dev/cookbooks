@@ -1,0 +1,22 @@
+# cilium/cilium 1.20.5 as the cluster's CNI, with Hubble and its flow
+# metrics. kube-proxy stays (kind's on kind, k3s's own on k3s).
+ipam:
+  mode: kubernetes
+operator:
+  replicas: 1
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+  metrics:
+    # One series per (source workload, destination IP): a destination the
+    # workload never called before is a new series. Fine for a demo's few
+    # pods; in a large cluster, scope it (see README).
+    enabled:
+      - "flow:labelsContext=source_namespace,source_workload,destination_namespace,destination_ip,traffic_direction"
+      - "drop:labelsContext=source_namespace,source_workload,destination_ip"
+    # Scraped by the recipes' Prometheus (lib/alerting), through its
+    # kubernetes-service-endpoints job.
+    serviceAnnotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "9965"

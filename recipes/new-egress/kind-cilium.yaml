@@ -1,0 +1,11 @@
+# The playground's cluster (heals-playground), but with no CNI of kind's own,
+# so Cilium can be the CNI. cluster.sh creates it before `playground.sh up`,
+# which then finds it "already there" and deploys the shop onto it.
+# kind v0.30.0, node image pinned.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  disableDefaultCNI: true
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a

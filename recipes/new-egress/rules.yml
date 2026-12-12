@@ -1,0 +1,30 @@
+# Prometheus alert rule: a shop workload sends to an address outside the
+# cluster that it hadn't sent to 30 minutes ago. Hubble's flow metric has one
+# series per (source workload, destination IP) (cilium-values.yaml), so a
+# new destination is a new series: "unless ... offset 30m" keeps only those.
+#
+# Outside the cluster: no destination namespace, and not the pod network
+# (10.0.0.0/8), kind's node network (172.16.0.0/12) or the healer's address
+# (Docker Desktop's host, 192.168.65.254; Lima's, 192.168.5.2), which every
+# patient's probe dials. Put your own known destinations into that list.
+# heals_patient comes from the namespace (shop-<patient>), heals_subject is
+# the destination IP (one incident per new destination).
+groups:
+  - name: heals-new-egress
+    rules:
+      - alert: HubbleNewEgress
+        expr: |
+          label_replace(label_replace(
+            sum by (source_namespace, source_workload, destination_ip) (
+              hubble_flows_processed_total{source_namespace=~"shop-.+", traffic_direction="egress", destination_namespace="",
+                destination_ip!~"10\\..*|172\\.(1[6-9]|2[0-9]|3[01])\\..*|192\\.168\\.65\\.254|192\\.168\\.5\\.2"}
+              unless
+              hubble_flows_processed_total{source_namespace=~"shop-.+", traffic_direction="egress", destination_namespace=""} offset 30m
+            ),
+            "heals_patient", "$1", "source_namespace", "shop-(.+)"),
+            "heals_subject", "$1", "destination_ip", "(.+)")
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.source_namespace }}/{{ $labels.source_workload }} sent to {{ $labels.destination_ip }}, an address outside the cluster it hadn't used in 30 minutes"
+          description: "hubble observe --from-namespace {{ $labels.source_namespace }} --to-ip {{ $labels.destination_ip }}"
