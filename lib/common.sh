@@ -7,8 +7,8 @@ cookbooks="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 playground="$cookbooks/playground.sh"
 heals_state="${HEALS_PLAYGROUND_STATE:-$HOME/.cache/heals-playground}"
 heals_ingest_port="${HEALS_PLAYGROUND_INGEST_PORT:-17480}"
-heals_pg=heals-dev-postgres-1
-heals_db=heals_playground
+heals_pg="${HEALS_PG_CONTAINER:-heals-dev-postgres-1}"
+heals_db="${HEALS_DB:-heals_playground}"
 cluster=heals-playground
 
 # CLUSTER=kind (default): the playground's kind cluster on Docker Desktop,

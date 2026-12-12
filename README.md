@@ -59,7 +59,7 @@ For k3s, put `CLUSTER=k3s` in front of each command. `./playground.sh fault
 | [privileged-deploy](recipes/privileged-deploy/README.md) | Kyverno 1.20, audit mode | Kyverno metrics, Prometheus rule, Alertmanager webhook | opens an incident; the rollback proposal needs the security class | tested on kind and k3s (Lima) |
 | [unsigned-image](recipes/unsigned-image/README.md) | cosign, Kyverno 1.20 ImageValidatingPolicy (audit) | Kyverno metrics, Prometheus rule, Alertmanager webhook | opens an incident; refusing unsigned digests needs signed known-good | tested on kind |
 | [config-drift](recipes/config-drift/README.md) | AIDE, auditd | not written yet | restoring known-good config needs the drift pack | written as a summary only |
-| [shirudo-observe](recipes/shirudo-observe/README.md) | Shirudo (eBPF) | OTLP | containment needs a lab VM and the security class | written as a summary only |
+| [shirudo-observe](recipes/shirudo-observe/README.md) | Shirudo kernel-obs (eBPF) | OTLP/HTTP, OpenTelemetry Collector on the VM, heals OTLP ingest | would open an incident; containment needs the security class and a host executor | written, untested (needs a lab VM) |
 
 The recipes that work through the Alertmanager webhook share one Prometheus
 and Alertmanager, [lib/alerting/](lib/alerting/). Alertmanager posts to the
