@@ -60,7 +60,7 @@ CLUSTER=k3s recipes/security-demo/run.sh cleanup    # delete the policies and th
 ## What happens
 
 Seen on k3s v1.37.3+k3s1 in Lima with Cilium 1.20.5, Falco 0.45.2,
-Tetragon 1.8.0, healer and heal-k8s built from heals-dev/app main (16d4702,
+Tetragon 1.8.0, healer and heal-k8s built from heals-dev/app main (16d4702, since released in v0.1.2;
 heal-k8s with `--networkpolicy-check=cilium`), 14 Dec 2026
 (`TARGET=9.9.9.11`, times UTC). This is the run in the recording:
 
