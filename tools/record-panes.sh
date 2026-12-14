@@ -76,6 +76,8 @@ EOF
 # id (the end of its name, as in the pods pane). Each line is stamped with the
 # time it arrived (UTC, like heals'): the detectors' own clocks can differ.
 # Every stream is retried: a dropped connection must not empty a pane.
+# Expanded by each pane's own shell, not here.
+# shellcheck disable=SC2016
 fit='w=$(tmux display -p -t "$TMUX_PANE" "#{pane_width}" 2>/dev/null); export W=$(( ${w:-80} - 1 ))'
 # Stamps each line with its arrival time and cuts it to W visible
 # characters, keeping its colors (cut would count the escape codes).
