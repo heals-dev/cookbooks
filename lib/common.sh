@@ -101,3 +101,20 @@ wait_incident() {
   echo "no signal for patient $patient, source $source within ${timeout}s" >&2
   return 1
 }
+
+# fetch_from NS POD TARGET: an HTTP fetch of http://TARGET/ from an
+# ephemeral busybox 1.37.0 container in the pod (it shares the pod's
+# network, so Hubble sees the pod's workload); prints connected or no
+# answer. Read from the container's log once it ended: an attached
+# `kubectl debug -i` can miss a short-lived container's output.
+fetch_from() {
+  local c i
+  c="fetch-$(od -An -tx1 -N3 /dev/urandom | tr -d ' \n')"
+  kubectl -n "$1" debug "$2" --profile=restricted --image=busybox:1.37.0 --container "$c" -q -- \
+    sh -c "wget -q -T 5 -O /dev/null http://$3/ && echo connected || echo 'no answer'" >/dev/null
+  for i in $(seq 1 30); do
+    [ -n "$(kubectl -n "$1" get pod "$2" -o jsonpath="{.status.ephemeralContainerStatuses[?(@.name==\"$c\")].state.terminated.reason}")" ] && break
+    sleep 1
+  done
+  kubectl -n "$1" logs "$2" -c "$c" 2>/dev/null | tail -1
+}

@@ -4,6 +4,13 @@
 # event carries the shell's pod (namespace, workload, name) and a
 # tetragon_policy_events_total count with those labels.
 #
+# Only processes outside the container's own process tree: matchPIDs
+# leaves out the container's PID 1 and everything it forks (followForks,
+# PIDs as the container sees them). A kubectl exec process is started by
+# the runtime next to PID 1, not under it, so it stays; a program's own
+# shell scripts don't (the orders release starts through sh, which would
+# otherwise count as a shell in the orders pod at every start).
+#
 # Matching the exec OF the shell instead (a Postfix match on the
 # linux_binprm path) also works, but under kubectl exec that exec is made by
 # runc, before the process belongs to the pod: Tetragon counts it with no
@@ -24,7 +31,13 @@ spec:
         - index: 0
           type: linux_binprm
       selectors:
-        - matchBinaries:
+        - matchPIDs:
+            - operator: NotIn
+              followForks: true
+              isNamespacePID: true
+              values:
+                - 1
+          matchBinaries:
             - operator: In
               values:
                 - /bin/sh

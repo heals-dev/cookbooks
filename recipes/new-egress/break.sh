@@ -11,5 +11,4 @@ mark_break new-egress
 target="${TARGET:-1.1.1.1}"
 pod="$(kubectl -n shop-checkout get pods -l heals.dev/patient=checkout -o jsonpath='{.items[0].metadata.name}')"
 say "shop-checkout/$pod -> http://$target/ (ephemeral container, busybox 1.37.0)"
-kubectl -n shop-checkout debug "$pod" --profile=restricted --image=busybox:1.37.0 -q -i -- \
-  sh -c "wget -q -T 5 -O /dev/null http://$target/ && echo 'connected' || echo 'no answer (the flow is still seen)'"
+note "$(fetch_from shop-checkout "$pod" "$target") (either way, Hubble sees the flow)"

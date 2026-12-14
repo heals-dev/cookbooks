@@ -4,7 +4,8 @@
 # The response design 23 describes: refuse to heal onto the unsigned
 # digest; propose a rollback to the last signed digest, with approval.
 #
-# Runbook syntax of polyglot-shop/healer/runbooks.exs; every key exists
+# Elixir runbook syntax (config :healer, :runbooks; polyglot-shop/healer/policy.json
+# has the same keys as JSON); every key exists
 # today. What doesn't exist is below.
 %{
   name: "checkout/unsigned_image",

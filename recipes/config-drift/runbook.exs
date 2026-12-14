@@ -10,7 +10,8 @@
 # for the patient, reversibly. When the drift is a flag flip, as in this
 # recipe, that is the closest existing response: set the flag back.
 #
-# Runbook syntax of polyglot-shop/healer/runbooks.exs; every key exists.
+# Elixir runbook syntax (config :healer, :runbooks; polyglot-shop/healer/policy.json
+# has the same keys as JSON); every key exists.
 %{
   name: "checkout/config_drift",
   patient: "checkout",

@@ -8,6 +8,11 @@ that worked.
 
 - The playground up: `./playground.sh up` from the cookbooks root (or
   `CLUSTER=k3s ./playground.sh up`).
+- checkout neither frozen nor contained by a security recipe: run
+  new-egress's or privileged-deploy's cleanup first (their checks do).
+  While checkout is frozen, the rollback waits for approval; while heal-k8s
+  denies checkout's egress, it refuses to roll checkout back. Passed on k3s
+  with Cilium and v0.1.1 on 14 Dec 2026, right after new-egress.
 - The heal-k8s role in
   [polyglot-shop/deploy/heal-k8s.yaml](../../polyglot-shop/deploy/heal-k8s.yaml)
   must grant `get` and `list` on NetworkPolicies. `rollback_rollout`
@@ -41,7 +46,7 @@ any check fails:
    for `deployment/checkout` (subject `container/app`) over the probe link,
    with mutual TLS, as `probe:k8s`.
 2. **heals.** The runbook `checkout/crash_loop_after_deploy` in
-   [polyglot-shop/healer/runbooks.exs](../../polyglot-shop/healer/runbooks.exs)
+   [polyglot-shop/healer/policy.json](../../polyglot-shop/healer/policy.json)
    matches. Its executor and only sender is `probe:k8s`, so checkout's own
    SDK can't trigger a rollback. heal-k8s runs `rollback_rollout`, and the
    healer verifies the treatment and keeps it.

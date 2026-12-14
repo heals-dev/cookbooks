@@ -34,7 +34,7 @@ check fails:
    from `payments-consumer` after 3 failed deliveries of the same message.
    It reports over the probe link, with mutual TLS, as `patient:payments`.
 2. **heals.** The runbook `payments/poison_message` in
-   [polyglot-shop/healer/runbooks.exs](../../polyglot-shop/healer/runbooks.exs)
+   [polyglot-shop/healer/policy.json](../../polyglot-shop/healer/policy.json)
    matches. The policy gate allows it without approval (level 2 in
    `assist`), and the SDK runs `quarantine_message`. The healer verifies
    the treatment (10 s grace, 30 s settle) and keeps it.
