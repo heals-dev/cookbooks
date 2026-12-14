@@ -20,6 +20,8 @@ the run, stamped with milliseconds since the start. Nothing is simulated.
     DEMO_LOGS=falco:falco:app.kubernetes.io/name=falco tools/timeline.py ...
 
 DEMO_LOGS: extra log sources, comma-separated name:namespace:selector.
+DEMO_TEE: read the recipe's output from this file instead (when COMMAND is
+tools/record-panes.sh with the same DEMO_TEE: one run, both recordings).
 The same refusals as tools/record.sh apply: no user name, home path, token
 or key may end up in the file. Run it with python3 -I.
 """
@@ -80,12 +82,14 @@ class Recorder:
         self.since_us = self.db_now()
         self.last_seq = int(self.sql("select coalesce(max(seq), 0) from intent_log") or "0")
         for fn, every in [
-            (self.pods, 0.5),
-            (self.endpoints, 0.5),
-            (self.netpols, 1.0),
-            (self.heals, 0.4),
-            (self.rate, 1.0),
-            (self.logs, 1.0),
+            # Gentle on the API server: a recording runs next to the demo,
+            # and through Lima's port forward on a Mac.
+            (self.pods, 1.0),
+            (self.endpoints, 1.0),
+            (self.netpols, 2.0),
+            (self.heals, 0.5),
+            (self.rate, 2.0),
+            (self.logs, 2.0),
         ]:
             th = threading.Thread(target=self.loop, args=(fn, every), daemon=True)
             th.start()
@@ -197,7 +201,7 @@ class Recorder:
         seen = state.setdefault("seen", set())
         for name, ns, sel in sources:
             r = subprocess.run(
-                ["kubectl", "-n", ns, "logs", "-l", sel, "--prefix", "--timestamps", "--since=3s",
+                ["kubectl", "-n", ns, "logs", "-l", sel, "--prefix", "--timestamps", "--since=5s",
                  "--max-log-requests=20", "--all-containers"],
                 capture_output=True, text=True, timeout=10,
             )
@@ -258,13 +262,29 @@ class Recorder:
 
     # --- the recipe ----------------------------------------------------------
 
+    def tail(self, path):
+        """The recipe's output from a file another program writes (DEMO_TEE)."""
+        while not os.path.exists(path) and not self.done.is_set():
+            time.sleep(0.2)
+        with open(path, errors="replace") as f:
+            while not self.done.is_set():
+                line = f.readline()
+                if line:
+                    self.emit("term", text=ANSI.sub("", line.rstrip("\n"))[:300])
+                else:
+                    time.sleep(0.2)
+
     def run(self, command):
+        tee = os.environ.get("DEMO_TEE")
+        if tee:
+            threading.Thread(target=self.tail, args=(tee,), daemon=True).start()
         proc = subprocess.Popen(["bash", "-c", command], cwd=TOP, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True)
         for line in proc.stdout:
             sys.stdout.write(line)
             sys.stdout.flush()
-            self.emit("term", text=ANSI.sub("", line.rstrip("\n"))[:300])
+            if not tee:
+                self.emit("term", text=ANSI.sub("", line.rstrip("\n"))[:300])
         return proc.wait()
 
     def stop(self):

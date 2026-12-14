@@ -15,7 +15,9 @@
 #   DEMO_NS=shop-payments DEMO_APP=payments tools/record-panes.sh ...
 #
 # DEMO_NS / DEMO_APP: the namespace and app label to watch (default
-# shop-checkout / checkout). Needs tmux and asciinema 3. The cast goes
+# shop-checkout / checkout). DEMO_TEE: also append the recipe's output to
+# this file (tools/timeline.py reads it, so one run gives both recordings).
+# Needs tmux and asciinema 3. The cast goes
 # through the same checks as tools/record.sh: no user name, home path,
 # token or key may appear in it.
 set -euo pipefail
@@ -37,19 +39,21 @@ cat >"$work/recipe.sh" <<EOF
 cd $(printf %q "$top")
 s=$(printf %q "$cmd")
 printf '\033[1;32m\$\033[0m '; for ((i = 0; i < \${#s}; i++)); do printf '%s' "\${s:i:1}"; sleep 0.03; done; sleep 0.4; printf '\n'
-bash -c "\$s"
+if [ -n "\${DEMO_TEE:-}" ]; then bash -c "\$s" 2>&1 | tee -a "\$DEMO_TEE"; code=\${PIPESTATUS[0]}; else bash -c "\$s"; code=\$?; fi
+echo "\$code" >$(printf %q "$work/exit")
 sleep 4
 tmux kill-session -t $session
 EOF
 cat >"$work/pods.sh" <<EOF
 printf '\033[2mkubectl -n $ns get pods -w\033[0m\n'
-exec kubectl -n $ns get pods -w -o wide 2>&1 | cut -c1-110
+# The pane's own width: a longer line would wrap and break the table.
+exec kubectl -n $ns get pods -w 2>&1 | cut -c1-\$(( \$(tput cols) - 1 ))
 EOF
 cat >"$work/logs.sh" <<EOF
 # Follows every pod of the app, picking up new ones (a rollout, a restart).
 printf '\033[2mkubectl -n $ns logs -l app=$app -f\033[0m\n'
 while :; do
-  kubectl -n $ns logs -l app=$app -f --prefix --tail=2 --max-log-requests=20 2>/dev/null | cut -c1-140
+  kubectl -n $ns logs -l app=$app -f --prefix --tail=2 --max-log-requests=20 2>/dev/null | cut -c1-\$(( \$(tput cols) - 1 ))
   sleep 1
 done
 EOF
@@ -59,7 +63,9 @@ EOF
 
 env_args=(env -i PATH="$PATH" TERM=xterm-256color LANG=en_US.UTF-8 HOME="$HOME"
   ${CLUSTER:+CLUSTER="$CLUSTER"} ${KUBECONFIG:+KUBECONFIG="$KUBECONFIG"}
-  ${HEALS_PLAYGROUND_STATE:+HEALS_PLAYGROUND_STATE="$HEALS_PLAYGROUND_STATE"})
+  ${HEALS_PLAYGROUND_STATE:+HEALS_PLAYGROUND_STATE="$HEALS_PLAYGROUND_STATE"}
+  ${DEMO_TEE:+DEMO_TEE="$DEMO_TEE"} ${TARGET:+TARGET="$TARGET"} ${PACE:+PACE="$PACE"}
+  ${HEALS_APP_DIR:+HEALS_APP_DIR="$HEALS_APP_DIR"} ${HEALS_SDK_DIR:+HEALS_SDK_DIR="$HEALS_SDK_DIR"})
 
 unset TMUX
 "${env_args[@]}" tmux -f /dev/null new-session -d -s "$session" -x "$cols" -y "$rows" "bash --norc --noprofile $work/recipe.sh"
@@ -106,3 +112,6 @@ if [ -n "$bad" ]; then
   exit 1
 fi
 echo "$out"
+code="$(cat "$work/exit" 2>/dev/null || echo 1)"
+[ "$code" = 0 ] || echo "record-panes.sh: the recipe exited $code" >&2
+exit "$code"

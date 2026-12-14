@@ -140,8 +140,9 @@ treatment_steps "$shell_t" | sed 's/^/      /'
 approve_needed "$shell_t" "shell in $pod: contain it"
 wait_state "$shell_t" 'verifying|kept' 60 >/dev/null || die "the response didn't apply ($(treatment_state "$shell_t"))"
 intent_of "$shell_t" | grep -E 'evidence|applied|approved' | sed 's/^/      /'
-kubectl -n "$ns" get pods -l heals.dev/patient=payments -L heals.dev/quarantined --no-headers |
-  awk '{ printf "    %s  %s%s\n", $1, $3, ($6 == "" ? "" : "  quarantined " $6) }'
+kubectl -n "$ns" get pods -l heals.dev/patient=payments --no-headers \
+  -o custom-columns='N:.metadata.name,S:.status.phase,Q:.metadata.labels.heals\.dev/quarantined' |
+  awk '{ printf "    %s  %s%s\n", $1, $2, ($3 == "<none>" ? "" : "  quarantined " $3) }'
 note "payments Service -> $(service_pods "$ns" payments | paste -sd ' ' -)"
 note "from $pod: $target $(wait_blocked "$ns" "$pod" "$target" 80)"
 note "$(e2e_line)"
@@ -174,8 +175,9 @@ done
 pace
 
 say "$(at)  what changed"
-kubectl -n "$ns" get pods -l heals.dev/patient=payments -L heals.dev/quarantined --no-headers |
-  awk '{ printf "    %s  %s%s\n", $1, $3, ($6 == "" ? "" : "  quarantined " $6) }'
+kubectl -n "$ns" get pods -l heals.dev/patient=payments --no-headers \
+  -o custom-columns='N:.metadata.name,S:.status.phase,Q:.metadata.labels.heals\.dev/quarantined' |
+  awk '{ printf "    %s  %s%s\n", $1, $2, ($3 == "<none>" ? "" : "  quarantined " $3) }'
 note "payments Service -> $(service_pods "$ns" payments | paste -sd ' ' -)"
 heals_policies "$ns" | awk '{ printf "    NetworkPolicy %s  denies the egress of %s\n", $1, $2 }'
 note "Hubble, $ns -> $target (recent flows): $(hubble_verdicts "$ns" "$target")"
