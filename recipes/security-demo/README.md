@@ -1,8 +1,8 @@
 # Security demo: a shell, a call out, contained
 
-One run, made to be recorded. Someone opens a shell in a payments pod
-(`kubectl exec -it`) and from it calls an address outside the cluster that
-payments never used. Three detectors see it, each on its own path to heals:
+Someone opens a shell in a payments pod (`kubectl exec -it`) and from it
+calls an address outside the cluster that payments never used. One run,
+made to be recorded. Three detectors see it, each on its own path to heals:
 
 | Detector | What it sees | Path to heals |
 |---|---|---|
