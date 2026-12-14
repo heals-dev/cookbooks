@@ -1,0 +1,12 @@
+# The steps under panes.cast on heals.dev, in plain English.
+# Each line: seconds into the recording as played (idle time capped at 1 s) | the step.
+# Re-recording changes the times: check them against the new panes.cast.
+0    | The online shop is running normally and taking orders. Left: the script that plays the attacker and the people. Right, top to bottom: the payments pods, their logs, and what heals is doing.
+5.4  | An attacker gets a shell inside a payments pod and tries to reach a server on the internet that payments has never used.
+7.8  | Three security tools catch it, each its own way. Falco sees the shell, Tetragon sees the commands it runs, Cilium's Hubble sees the new address. Each one alerts heals.
+12.2 | heals stops all automatic changes to payments and proposes a response. This is a security incident, so it waits for people to approve.
+13.8 | Two people approve. In a fraction of a second heals saves evidence, cuts the pod off the network and takes it out of service. A fresh payments pod starts in its place.
+19.1 | The attacker's call is now blocked. The cut-off pod keeps running so it can be examined, and the shop still takes every order.
+21.4 | heals watches payments for half a minute, sees it stay healthy, and keeps the containment.
+23.7 | One more person approves a second step: no payments pod may reach a new address on the internet.
+28.2 | Done. The attack is contained, no order failed, and payments stays locked until a person decides it is safe.
