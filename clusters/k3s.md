@@ -93,3 +93,10 @@ CLUSTER=k3s ./playground.sh up
 CLUSTER=k3s recipes/poison-message/run.sh
 CLUSTER=k3s ./playground.sh down   # deletes the shop's namespaces; k3s stays
 ```
+
+On 14 Dec 2026 the same VM (no flannel, Cilium 1.20.5) ran the security
+response end to end with the v0.1.1 release and its signed policy file:
+shell-in-a-pod (Falco and Tetragon), new-egress, privileged-deploy and the
+[security demo](../recipes/security-demo/README.md), each approved with the
+heals CLI and contained by heal-k8s (NetworkPolicies, which Cilium
+enforces), and bad-deploy's rollback after them.
