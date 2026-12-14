@@ -385,7 +385,7 @@ end).())")" || die "applying polyglot-shop/healer/runbooks.exs to the healer fai
 }
 
 stop_healer_release() {
-  if docker inspect "$healer_container" >/dev/null 2>&1 || docker inspect "$pg" >/dev/null 2>&1; then
+  if docker inspect "$healer_container" >/dev/null 2>&1 || docker inspect heals-playground-db-1 >/dev/null 2>&1; then
     HEALS_HEALER_IMAGE="$healer_image" HEALS_DIR="$heals_dir" "${compose[@]}" down >/dev/null 2>&1 || true
     note "healer and its Postgres stopped and removed (the volume heals-playground_pgdata is kept)"
   fi
