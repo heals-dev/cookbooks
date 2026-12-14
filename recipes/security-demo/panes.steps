@@ -8,5 +8,5 @@
 13.8 | Two approve: evidence saved, pod cut off
 19.1 | The attacker's call is blocked
 21.4 | payments stays healthy, so heals keeps it
-23.7 | One more approves: no new outside addresses
+23.7 | One more approves: payments can't call out
 28.2 | Contained, and not one order failed
