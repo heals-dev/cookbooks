@@ -118,7 +118,7 @@ while :; do
   kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe -f --from-namespace $ns --to-identity world -o compact 2>/dev/null |
     perl -ne 'BEGIN { \$| = 1 }
       next if /:174(43|80|90) /; next unless /Flags: SYN\)/;
-      next unless /^\w+ +\d+ \S+ \S+?-(\w+):\d+ .*?-> (\S+) .*?(FORWARDED|DROPPED)/;
+      next unless /^\w+ +\d+ \S+ \S+?-(\w+):\d+ .*?(?:->|<>|x>) (\S+) .*?(FORWARDED|DROPPED)/;
       printf "pod %s -> %s %s\n", \$1, \$2, \$3 eq "DROPPED" ? "\e[31mDROPPED\e[0m" : \$3;' |
     perl $work/clip.pl
   sleep 1
