@@ -41,7 +41,7 @@ any check fails:
    for `deployment/checkout` (subject `container/app`) over the probe link,
    with mutual TLS, as `probe:k8s`.
 2. **heals.** The runbook `checkout/crash_loop_after_deploy` in
-   [polyglot-shop/healer/playground.exs](../../polyglot-shop/healer/playground.exs)
+   [polyglot-shop/healer/runbooks.exs](../../polyglot-shop/healer/runbooks.exs)
    matches. Its executor and only sender is `probe:k8s`, so checkout's own
    SDK can't trigger a rollback. heal-k8s runs `rollback_rollout`, and the
    healer verifies the treatment and keeps it.

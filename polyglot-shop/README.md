@@ -6,7 +6,7 @@ for design partners. [../playground.sh](../playground.sh) runs it, from the
 cookbooks root:
 
 ```sh
-./playground.sh up                 # build, cluster, deploy, wait until orders flow end to end
+./playground.sh up                 # verify the release, build, cluster, deploy; waits until orders flow, then heals doctor
 ./playground.sh fault poison       # break payments: the cascade, the root-cause heal, the recovery
 ./playground.sh watch              # every incident and treatment event, and end-to-end numbers
 ./playground.sh status             # pods, probe sessions, each service, end-to-end numbers
@@ -18,11 +18,13 @@ Recording: [demo.cast](demo.cast), a real `./playground.sh up` and
 `asciinema play polyglot-shop/demo.cast`).
 
 Needs Docker Desktop, kind (or k3s, see [../clusters/k3s.md](../clusters/k3s.md)),
-kubectl, openssl, rsync, python3, and mise with heals-dev/app's Erlang and
-Elixir (`mise install` in app) for the healer. heals-dev/app and the SDK
+kubectl, openssl, rsync, python3 and cosign. heals-dev/app and the SDK
 repositories sit next to cookbooks (`../app`, `../sdk-go`, `../sdk-py`,
 `../sdk-rs`), or are named with `HEALS_APP_DIR` and `HEALS_SDK_DIR` (or
-`HEALS_SDK_GO`, `_PY`, `_RS`). The healer runs from app.
+`HEALS_SDK_GO`, `_PY`, `_RS`). The healer and heal-k8s are the signed
+release images; with `HEALS_FROM_SOURCE=1` they are built from app instead,
+which needs mise with app's Erlang and Elixir (`mise install` in app). See
+[../README.md](../README.md#the-healer-the-release-or-from-source).
 
 ## The flow
 
@@ -97,7 +99,7 @@ contract counts only crashes and supervisors giving up, so these symptoms
 never start, block or undo a treatment. They are context: their incidents
 open, show in `watch` and in the Scribe's reports, stop getting signals once
 the root is healed, and close on their own (after 45 s without signals in the
-playground, [healer/playground.exs](healer/playground.exs)) with the outcome `untreated`.
+playground, [healer/runbooks.exs](healer/runbooks.exs)) with the outcome `untreated`.
 
 The runbook that acts is the root service's own, triggered only by that
 service's own probe (exact principals: `patient:<name>`, or `probe:k8s` for
@@ -116,7 +118,8 @@ and 30 s settle window.
 `fault <name>` prints, as it happens: the end-to-end line every 2 s, each
 incident as it opens (which service signalled what), the root treatment's
 intent log, the recovery, a table of the fault's incidents (signals, status,
-treatment), and the Scribe's reports (`mix healer.learning report`): the root
+treatment), and the Scribe's reports (`Healer.Learning`'s `report`, through
+the release's rpc, or `mix healer.learning report` from source): the root
 incident's in full, the dependency incidents' header and treatments
 (`None.`). `HEALS_PLAYGROUND_REPORTS=0` skips the reports.
 
@@ -129,10 +132,10 @@ incident's in full, the dependency incidents' header and treatments
  │ shop-payments       payments (Py SDK)  ──────┼──┤   mutual TLS 1.3, ML-KEM-1024
  │ shop-notifications  notifications (Rust SDK)─┼──┤   host.docker.internal:17443
  │ shop-orders         orders (BEAM probe) ─────┼──┤   ┌──────────────────────────────┐
- │ heals               heal-k8s ────────────────┼──┴──►│ healer (apps/healer, mix)    │
+ │ heals               heal-k8s (release) ──────┼──┴──►│ healer (release image)       │
  └──────────────────────────────────────────────┘      │ 127.0.0.1:17443, runbooks    │
-                                                        │ from healer/playground.exs   │
-                                                        │ Postgres: heals_playground   │
+                                                        │ from healer/runbooks.exs     │
+                                                        │ Postgres in a container      │
                                                         └──────────────────────────────┘
 ```
 
@@ -143,21 +146,26 @@ incident's in full, the dependency incidents' header and treatments
   namespaces and may only update Deployments and ConfigMaps, and read
   ReplicaSets and NetworkPolicies, in the shop's namespaces
   ([deploy/heal-k8s.yaml](deploy/heal-k8s.yaml)).
-- **The healer runs on this machine**, not in the cluster: it is the same
-  `mix run` as the other dev demos, with mutual TLS and no plaintext
-  listener. Docker Desktop forwards `host.docker.internal` to this machine's
-  loopback (Lima forwards 192.168.5.2 the same way), so the healer stays
-  bound to 127.0.0.1. Its certificate is issued by `playground.sh` from
-  app's `tools/dev/certs.sh` CA with one extra name, `HEALS_HOST`
+- **The healer runs on this machine**, not in the cluster: the release
+  image with its Postgres ([healer/compose.yaml](healer/compose.yaml),
+  Compose project `heals-playground`), its ports published on 127.0.0.1
+  only, with mutual TLS and no plaintext listener. From source
+  (`HEALS_FROM_SOURCE=1`) it is the same `mix run` as the other dev demos,
+  bound to 127.0.0.1. Docker Desktop forwards `host.docker.internal` to this
+  machine's loopback (Lima forwards 192.168.5.2 the same way), so the
+  healer stays on loopback either way. Its certificate names `HEALS_HOST`
   (`host.docker.internal` under kind, `192.168.5.2` under k3s); every probe
   and SDK checks that name, the CA and the URI SAN `spiffe://heals.dev/healer`.
-- **Certificates:** app's `tools/dev/certs.sh checkout payments notifications
-  orders` makes one per patient (`spiffe://heals.dev/patient/<name>`) and one
-  for heal-k8s (`spiffe://heals.dev/probe/k8s`); each goes into its
-  namespace as Secret `heals-probe`. ConfigMap `heals-healer` carries the
-  healer's address and its public signing key, which every probe pins.
-- **Runbooks** ([healer/playground.exs](healer/playground.exs)) replace the healer's config runbooks
-  for this run. Each names its executor and senders as exact principals:
+- **Certificates:** `heals init` from the healer image makes one per patient
+  (`spiffe://heals.dev/patient/<name>`) and one for heal-k8s
+  (`spiffe://heals.dev/probe/k8s`), in `~/.cache/heals-playground/heals`
+  (from source: app's `tools/dev/certs.sh`, and one more healer certificate
+  for `HEALS_HOST` from the same dev CA); each goes into its namespace as
+  Secret `heals-probe`. ConfigMap `heals-healer` carries the healer's
+  address and its public signing key, which every probe pins.
+- **Runbooks** ([healer/runbooks.exs](healer/runbooks.exs)) replace the healer's config runbooks
+  for this run: through the released healer's `bin/healer rpc` once it is
+  up, or before it starts from source ([healer/playground.exs](healer/playground.exs)). Each names its executor and senders as exact principals:
   `patient:<name>` for the service's own probe, `probe:k8s` for heal-k8s. So
   checkout's SDK can't make heal-k8s roll back the deployment, and heal-k8s's
   reports can't open checkout's circuit.
@@ -190,6 +198,8 @@ context/
 
 Images are tagged with their content id and loaded into kind, or imported
 into k3s's containerd (`imagePullPolicy: Never`); nothing is pushed anywhere.
+The release's heal-k8s is pulled by the node, by digest. From source, heal-k8s
+is built from the context's `app/probes/heal_k8s` the same way as the services.
 
 ## Files
 
@@ -197,9 +207,11 @@ into k3s's containerd (`imagePullPolicy: Never`); nothing is pushed anywhere.
 |---|---|
 | [checkout/](checkout/), [payments/](payments/), [notifications/](notifications/), [orders/](orders/) | The services and their Dockerfiles |
 | [loadgen/](loadgen/) | The load generator (Go, standard library) |
-| [heal-k8s/Dockerfile](heal-k8s/Dockerfile) | heal-k8s (app's `probes/heal_k8s`) as an image for the cluster |
+| [heal-k8s/Dockerfile](heal-k8s/Dockerfile) | heal-k8s (app's `probes/heal_k8s`) as an image for the cluster, from source only |
 | [deploy/namespaces.yaml](deploy/namespaces.yaml), [deploy/shop.yaml](deploy/shop.yaml), [deploy/heal-k8s.yaml](deploy/heal-k8s.yaml), [deploy/loadgen.yaml](deploy/loadgen.yaml) | Namespaces, the four Deployments and Services in flow mode, heal-k8s with its RBAC, the load generator |
-| [healer/playground.exs](healer/playground.exs) | The shop's runbooks (none for dependency symptoms), a 45 s quiet period; starts the healer and logs each probe session with its principal |
+| [healer/runbooks.exs](healer/runbooks.exs) | The shop's runbooks (none for dependency symptoms) and a 45 s quiet period, applied to the healer in either mode |
+| [healer/compose.yaml](healer/compose.yaml) | The released healer and its Postgres, as `up` runs them |
+| [healer/playground.exs](healer/playground.exs) | From source: applies runbooks.exs, starts the healer and logs each probe session with its principal |
 
 Moved here from heals-dev/app (`examples/polyglot-shop`, app commit
 `0fbb814`) on 12 Dec 2026. The runs recorded that day, and what each fault

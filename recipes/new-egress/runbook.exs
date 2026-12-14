@@ -13,7 +13,7 @@
 # get close to "deny egress only", allow the ingress the shop needs: orders
 # calls checkout on 8080.
 #
-# Runbook syntax of examples/polyglot-shop/healer/playground.exs; every key
+# Runbook syntax of polyglot-shop/healer/runbooks.exs; every key
 # exists today.
 %{
   name: "checkout/new_egress",
@@ -23,6 +23,9 @@
   executor: "probe:k8s",
   # Only the playground's ingest token may trigger it. In production give
   # Alertmanager its own token with an id and name "ingest:<id>" here.
+  # "ingest:token" is the token of a healer from source; the released
+  # playground's is "ingest:<12 hex>", which heals init prints
+  # ($HEALS_PLAYGROUND_STATE/heals-init.log).
   senders: ["ingest:token"],
   reason: "checkout sent to an address outside the cluster it never used: cut its egress, keep it running.",
   steps: [

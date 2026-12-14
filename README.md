@@ -21,32 +21,79 @@ own signed, policy-gated remedies. The design is in heals-dev/docs,
 
   ```
   afaik/            (any parent folder)
-    app/            heals-dev/app: the healer, heal-k8s, dev certificates and Postgres
+    app/            heals-dev/app: the BEAM probe libraries orders is built with
     cookbooks/      this repository
     sdk-go/  sdk-py/  sdk-rs/
   ```
 
   `HEALS_APP_DIR` and `HEALS_SDK_DIR` point elsewhere if yours differ.
-- [mise](https://mise.jdx.dev) with app's Erlang and Elixir (`mise install` in
-  app), for the healer.
+- [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 2
+  or later: `up` runs the released healer and heal-k8s only once their
+  signatures verify.
 - One of:
   - **Docker Desktop and kind** (the default). Tested with Docker Desktop
     29.9.3 and kind v0.30.0 on an Apple silicon Mac.
   - **k3s in a Lima VM**: see [clusters/k3s.md](clusters/k3s.md). Docker
-    Desktop is still used to build the images.
+    Desktop is still used to build the images and run the healer.
 - `kubectl`, `helm`, `jq`, `openssl`, `rsync`, `python3`; `shellcheck` to
   check the scripts.
+- From source only (`HEALS_FROM_SOURCE=1`): [mise](https://mise.jdx.dev)
+  with app's Erlang and Elixir (`mise install` in app).
 
 ## Quick start
 
 ```sh
-./playground.sh up                      # build, cluster, healer, deploy; waits until orders flow end to end
+./playground.sh up                      # verify the release, healer, cluster, deploy; ends with heals doctor
 recipes/poison-message/run.sh           # or any recipe below
 ./playground.sh down                    # delete the cluster, stop the healer
 ```
 
 For k3s, put `CLUSTER=k3s` in front of each command. `./playground.sh fault
-<name>`, `watch` and `status` drive the shop by hand.
+<name>`, `watch` and `status` drive the shop by hand; `./playground.sh
+doctor` runs `heals doctor` again.
+
+## The healer: the release, or from source
+
+By default the playground runs heals as released: the healer and heal-k8s
+from the v0.1.0 images, by the digests pinned at the top of
+[playground.sh](playground.sh) (`heals_version`, `healer_image`,
+`heal_k8s_image`). `up` checks each with `cosign verify` against the
+identity of heals-dev/app's release workflow for that tag, and stops if
+cosign is missing or a signature doesn't verify. Then:
+
+1. `heals init`, from the healer image, writes the playground's CA,
+   certificates, keys and tokens into `~/.cache/heals-playground/heals`: the
+   healer's certificate (for `host.docker.internal` under kind, 192.168.5.2
+   under k3s, and `localhost`), one per service, one for heal-k8s
+   (`probe:k8s`, a multi-patient probe for every service), the signing key
+   whose public half every probe pins, an ingest token (sender `playground`)
+   and an approver (`playground`). `up` runs it again each time; what
+   exists is kept.
+2. The healer and its Postgres start in containers, as heals-dev/app's
+   `deploy/compose` runs them (read-only root filesystems, no capabilities),
+   from [polyglot-shop/healer/compose.yaml](polyglot-shop/healer/compose.yaml):
+   the probe link on 127.0.0.1:17443 (mutual TLS), HTTP ingest on
+   127.0.0.1:17480 (TLS and the token), the approvals API on
+   127.0.0.1:17490. Nothing is published off this machine's loopback.
+3. The shop's runbooks and a 45 s quiet period
+   ([polyglot-shop/healer/runbooks.exs](polyglot-shop/healer/runbooks.exs))
+   go into the running healer through its own `bin/healer rpc`.
+4. heal-k8s runs in the cluster from its image, with `--offer-smoke`. The
+   four services and the load generator are built from source: they are the
+   demo apps that use the SDKs.
+5. When every probe has linked and orders flow, `up` runs `heals doctor
+   --rpc '/app/bin/healer rpc' --smoke` in the healer's container: every
+   line `pass` or `skip`, and a real heal of notifications with
+   `smoke_noop`, carried by heal-k8s, that changes nothing. The healer
+   allows one smoke heal per patient every 10 minutes:
+   `HEALS_PLAYGROUND_SMOKE_PATIENT` picks another patient.
+
+To try an unreleased healer or heal-k8s, run `up` with `HEALS_FROM_SOURCE=1`.
+The healer then runs from app's `apps/healer` (mise, `mix run`) as a process
+on 127.0.0.1:17443, with app's dev certificates and a database
+(`heals_playground`) in app's dev Postgres, and heal-k8s is built from
+`probes/heal_k8s`. `up` records the mode; `fault`, `status` and `down`
+follow it. Run `down` before switching modes.
 
 ## Recipes
 
@@ -63,8 +110,9 @@ For k3s, put `CLUSTER=k3s` in front of each command. `./playground.sh fault
 
 The recipes that work through the Alertmanager webhook share one Prometheus
 and Alertmanager, [lib/alerting/](lib/alerting/). Alertmanager posts to the
-healer's `/ingest/alertmanager` with the playground's ingest token, and
-every alert carries `heals_patient`. Pods reach the healer on your machine
+healer's `/ingest/alertmanager` over TLS (it checks the healer's certificate
+against the playground's CA) with the playground's ingest token, and every
+alert carries `heals_patient`. Pods reach the healer on your machine
 as `host.docker.internal` under kind, or as 192.168.5.2 under Lima
 ([lib/common.sh](lib/common.sh)).
 
@@ -86,13 +134,14 @@ fault switch (`POST /fault/<name>`). `./playground.sh fault <name>` flips it
 and follows what happens. The failure cascades to the services downstream,
 which report it as a dependency symptom. heals treats only the root
 service, by its runbook in
-[polyglot-shop/healer/playground.exs](polyglot-shop/healer/playground.exs).
+[polyglot-shop/healer/runbooks.exs](polyglot-shop/healer/runbooks.exs).
 The dependency incidents then close on their own.
 
 ## In this repository
 
-- [playground.sh](playground.sh): builds the shop's images, makes the
-  cluster, starts the healer from app, deploys, and runs faults.
+- [playground.sh](playground.sh): verifies and starts the released healer
+  (or builds it from app), builds the shop's images, makes the cluster,
+  deploys, runs `heals doctor`, and runs faults.
 - [polyglot-shop/](polyglot-shop/): the services, manifests and runbooks.
 - [recipes/](recipes/): one folder per recipe.
 - [lib/common.sh](lib/common.sh): what the recipe scripts share.
@@ -101,7 +150,7 @@ The dependency incidents then close on their own.
 - [clusters/k3s.md](clusters/k3s.md) and
   [clusters/lima-k3s.yaml](clusters/lima-k3s.yaml): k3s in Lima.
 - [tools/check-playground.sh](tools/check-playground.sh): the playground's
-  safety checks (ingest token, no plaintext, parameterised SQL) and
-  shellcheck.
+  safety checks (ingest token, no plaintext, release images pinned by digest
+  and verified, loopback only, parameterised SQL) and shellcheck.
 - [tools/check-links.py](tools/check-links.py): checks that every relative
   link in these READMEs resolves.

@@ -3,7 +3,7 @@
 #
 # The response design 23 describes: flag the privileged rollout as security
 # and propose rolling back to the previous revision, never without approval.
-# Written in the runbook syntax of examples/polyglot-shop/healer/playground.exs;
+# Written in the runbook syntax of polyglot-shop/healer/runbooks.exs;
 # every key here exists today. What doesn't exist yet is said below.
 %{
   name: "checkout/privileged_deploy",
@@ -17,6 +17,9 @@
   # Only the playground's ingest token (short form HEALS_INGEST_TOKEN) may
   # trigger it. A production setup gives Alertmanager its own token with an
   # id, and names "ingest:<id>" here.
+  # "ingest:token" is the token of a healer from source; the released
+  # playground's is "ingest:<12 hex>", which heals init prints
+  # ($HEALS_PLAYGROUND_STATE/heals-init.log).
   senders: ["ingest:token"],
   reason: "Kyverno let in a privileged checkout container (audit mode): return checkout to its previous revision.",
   # The alert can't name the rolled-out workload (Kyverno's metric carries the

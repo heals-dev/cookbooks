@@ -10,7 +10,7 @@
 # for the patient, reversibly. When the drift is a flag flip, as in this
 # recipe, that is the closest existing response: set the flag back.
 #
-# Runbook syntax of polyglot-shop/healer/playground.exs; every key exists.
+# Runbook syntax of polyglot-shop/healer/runbooks.exs; every key exists.
 %{
   name: "checkout/config_drift",
   patient: "checkout",
@@ -20,6 +20,9 @@
   executor: "probe:k8s",
   # Only the playground's ingest token may trigger it. In production give
   # Alertmanager its own token with an id and name "ingest:<id>" here.
+  # "ingest:token" is the token of a healer from source; the released
+  # playground's is "ingest:<12 hex>", which heals init prints
+  # ($HEALS_PLAYGROUND_STATE/heals-init.log).
   senders: ["ingest:token"],
   reason: "checkout-flags changed with no change record: put fast-checkout back to its known-good variant.",
   steps: [

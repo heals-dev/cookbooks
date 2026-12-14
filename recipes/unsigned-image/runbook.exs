@@ -4,7 +4,7 @@
 # The response design 23 describes: refuse to heal onto the unsigned
 # digest; propose a rollback to the last signed digest, with approval.
 #
-# Runbook syntax of polyglot-shop/healer/playground.exs; every key exists
+# Runbook syntax of polyglot-shop/healer/runbooks.exs; every key exists
 # today. What doesn't exist is below.
 %{
   name: "checkout/unsigned_image",
@@ -14,6 +14,9 @@
   executor: "probe:k8s",
   # Only the playground's ingest token may trigger it. In production give
   # Alertmanager its own token with an id and name "ingest:<id>" here.
+  # "ingest:token" is the token of a healer from source; the released
+  # playground's is "ingest:<12 hex>", which heals init prints
+  # ($HEALS_PLAYGROUND_STATE/heals-init.log).
   senders: ["ingest:token"],
   reason: "checkout runs an image digest the shop's key didn't sign: return it to the last signed one.",
   steps: [%{remedy: "rollback_rollout", params: %{"workload" => "deployment/checkout"}}]

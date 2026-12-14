@@ -11,7 +11,7 @@
 # leaves it running. It doesn't take the pod out of the Service's endpoints:
 # the Service still routes to it, and those connections fail.
 #
-# Runbook syntax of examples/polyglot-shop/healer/playground.exs; every key
+# Runbook syntax of polyglot-shop/healer/runbooks.exs; every key
 # exists today.
 %{
   name: "payments/shell_in_pod",
@@ -22,6 +22,9 @@
   executor: "probe:k8s",
   # Only the playground's ingest token may trigger it. In production give
   # Alertmanager its own token with an id and name "ingest:<id>" here.
+  # "ingest:token" is the token of a healer from source; the released
+  # playground's is "ingest:<12 hex>", which heals init prints
+  # ($HEALS_PLAYGROUND_STATE/heals-init.log).
   senders: ["ingest:token"],
   reason: "An interactive shell was opened in a payments pod: cut that pod's traffic, keep it running for forensics.",
   # The alert's heals_subject is "pod/<name>" (falco-values.yaml), which is
