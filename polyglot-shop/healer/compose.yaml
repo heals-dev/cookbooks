@@ -1,16 +1,24 @@
 # The playground's healer from the release image, and its Postgres
 # (playground.sh starts it as Compose project heals-playground; the default
 # mode). It follows heals-dev/app's deploy/compose/compose.yaml, with the
-# playground's ports, every port on this machine's loopback only, and no
-# restart: the shop's runbooks are applied to the running healer through
-# its rpc (runbooks.exs), so a healer that restarted on its own would run
-# without them. playground.sh's `up` starts it and applies them again.
+# playground's ports and every port on this machine's loopback only.
 #
 # It reads what `heals init` (run from the same image) wrote in $HEALS_DIR:
 #   healer.env    the healer's environment, DATABASE_URL included
-#   healer/       its certificate, CA, signing key and approvers.json, given
-#                 to the healer as Compose secrets at /etc/heals
+#   healer/       its certificate, CA, signing key and approvers.json, and the
+#                 healing policy: policy.json (HEALS_POLICY_FILE), its
+#                 signature policy.json.sig and the policy public key
+#                 policy.pub.json (HEALS_POLICY_PUBKEY), given to the healer
+#                 as Compose secrets at /etc/heals. playground.sh writes
+#                 policy.json from the shop's policy (policy.json next to
+#                 this file) and signs it with heals policy sign; the
+#                 policy key (ca/policy.key.json) is never given to it.
 #   db/password   Postgres' password (the same as in DATABASE_URL), a secret
+#
+# The healer reads its policy at start. Compose bind-mounts each secret
+# file on its own, and a signed policy is a new file the container doesn't
+# see, so playground.sh recreates the healer when the policy changes
+# (up -d --force-recreate healer) instead of `heals policy reload`.
 #
 # The healer runs in Postgres' network namespace and reaches it over
 # loopback; Postgres listens on 127.0.0.1 only. Published on 127.0.0.1:
@@ -56,6 +64,7 @@ services:
       interval: 2s
       timeout: 5s
       retries: 60
+    restart: unless-stopped
 
   healer:
     # playground.sh's healer_image: a digest it verified with cosign.
@@ -75,6 +84,10 @@ services:
       - {source: healer_ca, target: /etc/heals/tls/ca.crt, uid: "10001", gid: "10001", mode: 0400}
       - {source: signing_key, target: /etc/heals/keys/healer.key.json, uid: "10001", gid: "10001", mode: 0400}
       - {source: approvers, target: /etc/heals/approvers.json, uid: "10001", gid: "10001", mode: 0400}
+      # Read at start, only signed (playground.sh signs it).
+      - {source: policy, target: /etc/heals/policy.json, uid: "10001", gid: "10001", mode: 0400}
+      - {source: policy_sig, target: /etc/heals/policy.json.sig, uid: "10001", gid: "10001", mode: 0400}
+      - {source: policy_pub, target: /etc/heals/policy.pub.json, uid: "10001", gid: "10001", mode: 0400}
     tmpfs:
       - /run/heals:uid=10001,gid=10001,mode=0700
       - /tmp:uid=10001,gid=10001,mode=0700
@@ -89,6 +102,9 @@ services:
       start_period: 60s
       retries: 3
     stop_grace_period: 30s
+    # Everything it runs with is in its files now (the policy included), so
+    # a restart loses nothing.
+    restart: unless-stopped
 
 secrets:
   db_password:
@@ -103,6 +119,12 @@ secrets:
     file: ${HEALS_DIR}/healer/keys/healer.key.json
   approvers:
     file: ${HEALS_DIR}/healer/approvers.json
+  policy:
+    file: ${HEALS_DIR}/healer/policy.json
+  policy_sig:
+    file: ${HEALS_DIR}/healer/policy.json.sig
+  policy_pub:
+    file: ${HEALS_DIR}/healer/policy.pub.json
 
 volumes:
   pgdata:

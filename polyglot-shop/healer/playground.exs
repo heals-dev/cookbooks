@@ -1,21 +1,28 @@
 # The healer for the polyglot playground from source (HEALS_FROM_SOURCE=1).
 # playground.sh (heals-dev/cookbooks) runs it in apps/healer as
 # `mix run --no-start <this file>`: the config (config.exs, runtime.exs and
-# the environment the script sets) is loaded, then this file applies the
-# shop's runbooks (runbooks.exs, next to it), starts the healer, and logs each
+# the environment the script sets) is loaded, the healer starts and reads
+# the shop's signed policy file (HEALS_POLICY_FILE: policy.json next to this
+# file, signed by the playground's policy key), and this file logs each
 # probe session as it opens or closes, with the principal its certificate
-# proved. By default the playground runs the released healer instead, and
-# applies runbooks.exs to it through its rpc.
+# proved. By default the playground runs the released healer instead, on
+# the same policy file.
 require Logger
 
-{names, _} = Code.eval_file(Path.join(__DIR__, "runbooks.exs"))
 {:ok, _} = Application.ensure_all_started(:healer)
 
 link = Application.get_env(:healer, :probe_link)
 
+policy =
+  case Healer.Healing.PolicyFile.loaded() do
+    nil -> "none (no HEALS_POLICY_FILE)"
+    p -> "#{p[:file]} sha256 #{String.slice(to_string(p[:sha256]), 0, 12)}"
+  end
+
 Logger.info(
   "playground: healer up on #{:inet.ntoa(link[:ip])}:#{link[:port]}, " <>
-    "tls: #{link[:tls] != nil}, runbooks: #{names}"
+    "tls: #{link[:tls] != nil}, policy: #{policy}, runbooks: " <>
+    Enum.map_join(Application.get_env(:healer, :runbooks, []), ", ", &(&1[:name] || &1["name"]))
 )
 
 # Probe sessions as they come and go, by the principal each certificate

@@ -11,6 +11,9 @@
 #   ./playground.sh status         pods, probe sessions, each service's /status, end-to-end numbers
 #   ./playground.sh tls            check the healer's TLS profile from this machine
 #   ./playground.sh doctor         heals doctor --rpc --smoke against the released healer
+#   ./playground.sh policy         sign polyglot-shop/healer/policy.json again and restart the
+#                                          healer on it, after an edit
+#   ./playground.sh lift <patient> lift the patient's security freeze (as the playground approver)
 #   ./playground.sh down           delete the cluster, stop the healer (and Postgres if up started it)
 #
 # The flow: loadgen -> orders (Elixir) -> checkout (Go) -> payments (Python),
@@ -30,16 +33,22 @@
 # polyglot-shop/healer/compose.yaml), configured by `heals init` from the
 # same image (in $HEALS_PLAYGROUND_STATE/heals), on 127.0.0.1:17443 with
 # mutual TLS; HTTP ingest on 127.0.0.1:17480 (TLS and a token), the approvals
-# API on 127.0.0.1:17490. The shop's runbooks (polyglot-shop/healer/runbooks.exs)
-# go in through the healer's rpc. heal-k8s runs in the cluster from its
-# image; the four services and the load generator are built from source
-# (they use the SDKs). `up` ends with `heals doctor --rpc ... --smoke`.
+# API on 127.0.0.1:17490. The shop's healing policy (runbooks, security
+# signal rules, quiet period: polyglot-shop/healer/policy.json) is a signed
+# policy file: `up` writes it into heals init's folder, signs it with
+# `heals policy sign` (the policy key heals init made) and the healer reads
+# it at start; when it changed, the healer is recreated. heal-k8s runs in
+# the cluster from its image; the four services and the load generator are
+# built from source (they use the SDKs). `up` ends with
+# `heals doctor --rpc ... --smoke`.
 #
 # HEALS_FROM_SOURCE=1 ./playground.sh up: the healer and heal-k8s from
 # heals-dev/app's working tree instead, for an unreleased change: the healer
 # from apps/healer (mise, mix) as a process on 127.0.0.1:17443, its database
 # (heals_playground) in app's dev Postgres (tools/dev/compose.yml), and
-# heal-k8s built from probes/heal_k8s. The other commands follow the mode
+# heal-k8s built from probes/heal_k8s. The same policy file, signed by a
+# policy key made for the playground ($HEALS_PLAYGROUND_STATE/policy, with
+# app's heals CLI from apps/heals_cli). The other commands follow the mode
 # `up` used.
 #
 # Where the cluster's pods dial the healer, HEALS_HOST:
@@ -70,9 +79,9 @@ set -euo pipefail
 # The release the playground runs (not with HEALS_FROM_SOURCE=1): heals-dev/app's
 # images, each by its digest, verified with cosign at `up` against the
 # release workflow's identity for this tag.
-heals_version=v0.1.0
-healer_image=docker.io/milsiz/heals-healer@sha256:25b90589ff9ded47610bee8362c2c6bfc645dce132c00ab29a8e278e48bd299a
-heal_k8s_image=docker.io/milsiz/heals-k8s@sha256:4b9d9f160720d6b5c669307ae92cd9c8f9f921027daa21bcb694b6886253d858
+heals_version=v0.1.1
+healer_image=docker.io/milsiz/heals-healer@sha256:910d3fb9015fec6005ec154340e975eac390cb43bcbd5cad3d25866d08126683
+heal_k8s_image=docker.io/milsiz/heals-k8s@sha256:7afa6bc0f71f7c15436cdbbe0c1ec7b0c005c22f7fafaa9b0ca99187d3a70b45
 signer="https://github.com/heals-dev/app/.github/workflows/release-images.yml@refs/tags/$heals_version"
 signer_issuer=https://token.actions.githubusercontent.com
 
@@ -130,9 +139,11 @@ if [ "$mode" = source ]; then
   healer_pub="$root/tools/dev/keys/healer.pub.json"
   pg=heals-dev-postgres-1
   db=heals_playground
+  policy_dir="$state/policy"
 else
   certs="$heals_dir/probes"
   healer_pub="$heals_dir/probes/healer.pub.json"
+  policy_dir="$heals_dir/healer"
   pg=heals-playground-db-1
   db=heals
 fi
@@ -258,6 +269,9 @@ start_healer_source() {
   # patient's signals from any pod.
   local token_file="$state/ingest.token"
   (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$token_file.tmp" && mv "$token_file.tmp" "$token_file")
+  # From source the one ingest token (principal ingest:token) is
+  # Alertmanager's too (lib/alerting falls back to it).
+  rm -f "$state/alertmanager.token"
   cp "$certs/ca.crt" "$state/ca.crt"
   # HTTP ingest is TLS too, with the healer's certificate, as in the release:
   # Alertmanager (lib/alerting) checks it against $state/ca.crt.
@@ -268,6 +282,7 @@ start_healer_source() {
       HEALS_INGEST_TLS_CERT="$certs/healer-playground.crt" HEALS_INGEST_TLS_KEY="$certs/healer-playground.key" \
       HEALS_APPROVALS_PORT="$approvals_port" \
       HEALS_INGEST_TOKEN="$(cat "$token_file")" \
+      HEALS_POLICY_FILE="$policy_dir/policy.json" HEALS_POLICY_PUBKEY="$policy_dir/policy.pub.json" \
       HEALS_MULTI_PATIENT_PROBES="k8s:$(IFS=,; echo "${services[*]}")" \
       nohup mix run --no-start "$shop/healer/playground.exs" >"$state/healer.log" 2>&1 &
     echo $! >"$state/healer.pid"
@@ -280,7 +295,7 @@ start_healer_source() {
   grep -q "playground: healer up" "$state/healer.log" || die "the healer did not start in time ($state/healer.log)"
   [ -f "$healer_pub" ] || die "no healer signing key in tools/dev/keys"
   note "pid $(healer_pid), log $state/healer.log"
-  note "$(grep -o 'runbooks: .*' "$state/healer.log" | head -1)"
+  note "$(grep -o 'policy: .*' "$state/healer.log" | head -1)"
 }
 
 stop_healer_source() {
@@ -315,9 +330,14 @@ verify_images() {
 
 # heals init from the healer image, as this user, into $heals_dir: the CA,
 # the healer's certificate (HEALS_HOST and localhost), a certificate per
-# service and one for heal-k8s (probe:k8s), the signing key, an ingest token
-# (sender playground, any patient), an approver (playground, every role)
-# and healer.env. Run again at every `up`: files that exist are kept.
+# service and one for heal-k8s (probe:k8s), the signing key, the policy key
+# and a starter policy, ingest tokens (sender playground, and alertmanager
+# for the recipes' Alertmanager, each for any patient), two approvers
+# (playground and security, every role: a forward-only step such as
+# quarantine_pod needs two distinct people) and healer.env. Run again at
+# every `up`: files that exist are kept, so the tokens and their principals
+# stay. The healer imports new approvers at start: when approvers.json
+# changed, a running healer is recreated (healer_changed=1).
 heals_init() {
   say "heals init (from the healer image) in $heals_dir"
   local san
@@ -337,14 +357,21 @@ heals_init() {
     "${compose[@]}" down -v >/dev/null 2>&1 || docker volume rm heals-playground_pgdata >/dev/null
     note "removed the old database volume (its password was in a folder that is gone)"
   fi
-  local args=(--out heals --yes --name "$healer_host" --k8s --sender playground --approver playground)
+  local args=(--out heals --yes --name "$healer_host" --k8s --sender playground --sender alertmanager
+    --approver playground --approver security) before
   for s in "${services[@]}"; do args+=(--patient "$s"); done
+  # approvers.json is written again each time (new salts): what matters is
+  # which approvers it holds.
+  before="$(jq -c '[.approvers[] | [.id, .roles]]' "$heals_dir/healer/approvers.json" 2>/dev/null || true)"
   docker run --rm --user "$(id -u):$(id -g)" -v "$state:$state" -w "$state" "$healer_image" \
     heals init "${args[@]}" >"$state/heals-init.log" 2>&1 ||
     { tail -20 "$state/heals-init.log" >&2; die "heals init failed ($state/heals-init.log)"; }
-  (umask 077 && cp "$heals_dir/tokens/ingest/playground.token" "$state/ingest.token")
+  [ "$before" = "$(jq -c '[.approvers[] | [.id, .roles]]' "$heals_dir/healer/approvers.json")" ] || healer_changed=1
+  (umask 077 && cp "$heals_dir/tokens/ingest/playground.token" "$state/ingest.token" &&
+    cp "$heals_dir/tokens/ingest/alertmanager.token" "$state/alertmanager.token")
   cp "$certs/ca.crt" "$state/ca.crt"
   note "$(grep -o 'ingest sender playground .*' "$state/heals-init.log" || true)"
+  note "$(grep -o 'ingest sender alertmanager .*' "$state/heals-init.log" || true)"
   note "CA $certs/ca.crt; patients: ${services[*]}; heal-k8s: probe-k8s; healer: $healer_host, localhost"
 }
 
@@ -363,6 +390,12 @@ start_healer_release() {
   say "healer $heals_version from its image, on 127.0.0.1:$port (mutual TLS), database in heals-playground-db-1"
   if release_running; then
     note "already running ($healer_container)"
+    if [ "$healer_changed" = 1 ]; then
+      recreate_healer
+    elif ! healer_sees_its_files; then
+      note "heals init wrote files the running healer can no longer read (a bind mount keeps the file it was given)"
+      recreate_healer
+    fi
   else
     for p in "$port" "$ingest_port" "$approvals_port"; do
       if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -375,13 +408,43 @@ start_healer_release() {
       { tail -20 "$state/compose-up.log" >&2; docker logs --tail 30 "$healer_container" >&2 2>&1 || true
         die "the healer did not start (docker logs $healer_container)"; }
   fi
-  # The shop's runbooks and the 45 s quiet period (runbooks.exs), into the
-  # running healer: its value, the runbooks' names, is printed.
-  local names
-  names="$(healer_rpc "IO.puts((fn -> $(cat "$shop/healer/runbooks.exs")
-end).())")" || die "applying polyglot-shop/healer/runbooks.exs to the healer failed"
   note "container $healer_container ($healer_image)"
-  note "runbooks: $names"
+  note "policy in force: $(policy_loaded)"
+}
+
+# The healer reads its policy at start, and Compose's bind mount keeps the
+# file it was given (a signed policy is a new file): a changed policy needs
+# the healer recreated, not `heals policy reload`.
+recreate_healer() {
+  note "the policy or the approvers changed: recreating the healer to read them"
+  HEALS_HEALER_IMAGE="$healer_image" HEALS_DIR="$heals_dir" HEALS_PROBE_PORT="$port" \
+    HEALS_INGEST_PORT="$ingest_port" HEALS_APPROVALS_PORT="$approvals_port" \
+    "${compose[@]}" up -d --wait --wait-timeout 180 --force-recreate healer >"$state/compose-up.log" 2>&1 ||
+    { tail -20 "$state/compose-up.log" >&2; docker logs --tail 30 "$healer_container" >&2 2>&1 || true
+      die "the healer did not start on the new policy (docker logs $healer_container)"; }
+}
+
+# Whether the running healer can still read every file Compose gave it.
+# heals init writes the CA copy and approvers.json again at each run, as new
+# files: on Docker Desktop the container's bind mount then points at a file
+# that is gone (on Linux it keeps the old one).
+healer_sees_its_files() {
+  # shellcheck disable=SC2016  # the container's shell expands $f
+  docker exec "$healer_container" sh -c 'for f in tls/healer.crt tls/healer.key tls/ca.crt keys/healer.key.json \
+    approvers.json policy.json policy.json.sig policy.pub.json; do cat "/etc/heals/$f" >/dev/null || exit 1; done' 2>/dev/null
+}
+
+# The policy the running healer loaded: its file's SHA-256 (start), the key
+# that signed it, and its runbooks' names.
+policy_loaded() {
+  # shellcheck disable=SC2016  # Elixir, not shell
+  healer_rpc 'case Healer.Healing.PolicyFile.loaded() do
+      nil -> IO.puts("none")
+      p -> IO.puts("sha256 #{String.slice(to_string(p[:sha256]), 0, 12)}, " <>
+        "#{length(Application.get_env(:healer, :runbooks, []))} runbooks, " <>
+        "#{length(Keyword.get(Application.get_env(:healer, :healing, []), :security_signals, []))} security rules, " <>
+        "quiet after #{Application.get_env(:healer, :triage)[:quiet_after_ms]} ms")
+    end' 2>/dev/null || echo "? (healer rpc failed)"
 }
 
 stop_healer_release() {
@@ -403,6 +466,94 @@ doctor() {
   docker exec -i "$healer_container" heals doctor --token-file /dev/stdin --url https://localhost:7490 \
     --ca /etc/heals/tls/ca.crt --rpc '/app/bin/healer rpc' --smoke --patient "$p" \
     <"$heals_dir/tokens/approvers/playground.token" 2>&1 | sed 's/^/    /'
+}
+
+# Lifts the patient's security freeze: only a person does, by name, in the
+# healer's shell (Healer.Healing.Security.lift/2; recorded in the intent
+# log as security_freeze_lifted). The patient is checked by the caller.
+lift() { # patient
+  release_running || die "the released healer isn't running (./playground.sh up)"
+  local out
+  out="$(healer_rpc "IO.inspect(Healer.Healing.Security.lift(\"$1\", by: \"playground\"))")"
+  case "$out" in
+    :ok) note "security freeze on $1 lifted (by playground)" ;;
+    *not_frozen*) note "$1 isn't frozen" ;;
+    *) die "lift $1: $out" ;;
+  esac
+}
+
+# ------------------------------------------------------------------ the policy
+
+# The shop's healing policy, polyglot-shop/healer/policy.json: its runbooks,
+# the security signal rules and the 45 s quiet period. It names the
+# recipes' Alertmanager by @ALERTMANAGER@, its ingest token's principal,
+# which is filled in here: from the release the alertmanager sender heals
+# init made (ingest:<12 hex digits of the token's SHA-256>, the same as
+# long as heals init's folder is kept), from source the one ingest token
+# (ingest:token). Written to $policy_dir/policy.json and signed there with
+# `heals policy sign`, only when it changed (healer_changed=1: a running
+# healer is recreated to read it).
+healer_changed=0
+alertmanager_principal() {
+  if [ "$mode" = source ]; then
+    echo ingest:token
+  else
+    grep -o 'ingest sender alertmanager .* is ingest:[0-9a-f]*' "$state/heals-init.log" | grep -o 'ingest:[0-9a-f]*$'
+  fi
+}
+
+# heals policy sign|verify, as this user: the release's CLI from its image;
+# from source app's (apps/heals_cli), which also makes the playground's
+# policy key in $policy_dir/../policy.key.json once.
+heals_policy() { # sign|verify
+  if [ "$mode" = release ]; then
+    local opt=(--key "$heals_dir/ca/policy.key.json")
+    [ "$1" = verify ] && opt=(--pub "$policy_dir/policy.pub.json")
+    docker run --rm --user "$(id -u):$(id -g)" -v "$state:$state" -w "$state" "$healer_image" \
+      heals policy "$1" "${opt[@]}" "$policy_dir/policy.json"
+  else
+    mise_env
+    # shellcheck disable=SC2016  # Elixir, not shell
+    (cd "$root/apps/heals_cli" && mix deps.get >/dev/null 2>&1 &&
+      PLAYGROUND_POLICY_DIR="$policy_dir" PLAYGROUND_POLICY_OP="$1" mix run --no-start -e '
+        dir = System.fetch_env!("PLAYGROUND_POLICY_DIR")
+        key = Path.join(dir, "../policy.key.json")
+        pub = Path.join(dir, "policy.pub.json")
+        file = Path.join(dir, "policy.json")
+        unless File.exists?(key) do
+          {private, public} = Heals.Policy.new_key()
+          File.write!(key, private, [:exclusive])
+          File.chmod!(key, 0o600)
+          File.write!(pub, public)
+        end
+        opts = if System.fetch_env!("PLAYGROUND_POLICY_OP") == "sign", do: [key: key], else: [pub: pub]
+        case Heals.Policy.run([System.fetch_env!("PLAYGROUND_POLICY_OP"), file], opts) do
+          {:ok, text} -> IO.puts(text)
+          {:error, why} -> IO.puts(:stderr, why); System.halt(1)
+        end')
+  fi
+}
+
+policy() {
+  say "the shop's policy (polyglot-shop/healer/policy.json), signed with heals policy sign"
+  local principal file="$policy_dir/policy.json"
+  principal="$(alertmanager_principal)"
+  [[ "$principal" =~ ^ingest:[0-9a-z]+$ ]] || die "no ingest principal for the alertmanager sender ($state/heals-init.log)"
+  mkdir -p "$policy_dir"
+  sed "s/@ALERTMANAGER@/$principal/g" "$shop/healer/policy.json" >"$file.new"
+  if cmp -s "$file.new" "$file" && heals_policy verify >/dev/null 2>&1; then
+    rm -f "$file.new"
+    note "unchanged, signature verifies ($file)"
+  else
+    mv "$file.new" "$file"
+    chmod 644 "$file"
+    heals_policy sign >"$state/policy-sign.log" 2>&1 || { cat "$state/policy-sign.log" >&2; die "heals policy sign failed"; }
+    healer_changed=1
+    note "$(grep -m1 '^signed' "$state/policy-sign.log")"
+  fi
+  note "Alertmanager's sender: $principal"
+  note "runbooks: $(jq -r '[.runbooks[].name] | join(", ")' "$file")"
+  note "security signals: $(jq -r '[.security_signals[] | .sender + " " + (.sources // [] | join("|"))] | join("; ")' "$file")"
 }
 
 # ------------------------------------------------------------- either mode
@@ -506,10 +657,28 @@ tagged() { # manifest: the :dev tags replaced by the built ones, heal-k8s's by t
   printf '%s\n' "$m"
 }
 
+# The address pods reach the healer at: HEALS_HOST itself when it is one,
+# else what the node resolves it to (kind: host.docker.internal).
+healer_ip() {
+  case "$healer_host" in
+    *[!0-9.]*)
+      if [ "$CLUSTER" = kind ]; then
+        docker exec "$cluster-control-plane" getent ahostsv4 "$healer_host" 2>/dev/null | awk 'NR == 1 { print $1 }'
+      else
+        "${k3s_shell[@]}" getent ahostsv4 "$healer_host" 2>/dev/null | awk 'NR == 1 { print $1 }'
+      fi
+      ;;
+    *) echo "$healer_host" ;;
+  esac
+}
+
 deploy() {
   say "deploying the shop and heal-k8s"
   kubectl apply -f "$shop/deploy/namespaces.yaml" >/dev/null
-  local addr="$healer_host:$port"
+  local addr="$healer_host:$port" ip
+  ip="$(healer_ip)"
+  [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "can't resolve $healer_host from the cluster's node"
+  note "the healer is $addr ($ip); heal-k8s's isolations keep $ip/32:$port/TCP open"
   for ns in heals "${services[@]/#/shop-}"; do
     local who=probe-k8s
     [ "$ns" = heals ] || who="patient-${ns#shop-}"
@@ -517,7 +686,7 @@ deploy() {
       --from-file=tls.key="$certs/$who.key" --from-file=ca.crt="$certs/ca.crt" \
       --dry-run=client -o yaml | kubectl apply -f - >/dev/null
     kubectl -n "$ns" create configmap heals-healer --from-literal=address="$addr" \
-      --from-file=healer.pub.json="$healer_pub" \
+      --from-literal=keep_egress="$ip/32:$port/TCP" --from-file=healer.pub.json="$healer_pub" \
       --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   done
   tagged "$shop/deploy/shop.yaml" | kubectl apply -f - >/dev/null
@@ -589,7 +758,8 @@ sessions_release() {
 open_session() { # patient [principal]
   local principal="${2:-patient:$1}"
   if [ "$mode" = release ]; then
-    sessions_release | grep -F "patient=\"$1\" principal=\"$principal\" " | tail -1
+    # No session yet is no line (wait_session tries again), not a failure.
+    sessions_release | { grep -F "patient=\"$1\" principal=\"$principal\" " || true; } | tail -1
     return
   fi
   grep -hF "patient=\"$1\" principal=\"$principal\" " "$state/healer.log" 2>/dev/null | grep "playground: session " |
@@ -857,7 +1027,7 @@ cmd="${1:-}"
 shift || true
 case "$cmd" in
   up)
-    need docker kubectl openssl rsync curl
+    need docker kubectl openssl rsync curl jq
     [ "$CLUSTER" = k3s ] || need kind
     docker info >/dev/null 2>&1 || die "Docker isn't running"
     # One healer at a time: the other mode's must go first.
@@ -873,6 +1043,7 @@ case "$cmd" in
       say "from source: the healer and heal-k8s from $root (HEALS_FROM_SOURCE=1)"
     fi
     certificates
+    policy
     start_healer
     create_cluster
     stage
@@ -888,6 +1059,22 @@ case "$cmd" in
   watch) need docker; watch_events ;;
   status) need kubectl; status ;;
   tls) need openssl curl; tls_check ;;
+  policy)
+    need docker jq
+    if [ "$mode" = release ]; then
+      policy
+      if release_running && [ "$healer_changed" = 1 ]; then recreate_healer; fi
+      release_running && note "policy in force: $(policy_loaded)"
+    else
+      policy
+      [ "$healer_changed" = 0 ] || note "the healer from source reads it at start: ./playground.sh down, then HEALS_FROM_SOURCE=1 ./playground.sh up"
+    fi
+    ;;
+  lift)
+    [ "$mode" = release ] || die "lift uses the released healer's rpc; from source, in its shell: Healer.Healing.Security.lift(\"<patient>\", by: \"<you>\")"
+    [[ "${1:-}" =~ ^[a-z][a-z0-9_-]{0,62}$ ]] || die "lift <patient>"
+    lift "$1"
+    ;;
   doctor)
     [ "$mode" = release ] || die "doctor runs against the released healer (from source, app's heals CLI: mix escript.build in apps/heals_cli)"
     doctor || die "heals doctor reported a failure (above)"

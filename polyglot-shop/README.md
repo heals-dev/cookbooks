@@ -99,7 +99,7 @@ contract counts only crashes and supervisors giving up, so these symptoms
 never start, block or undo a treatment. They are context: their incidents
 open, show in `watch` and in the Scribe's reports, stop getting signals once
 the root is healed, and close on their own (after 45 s without signals in the
-playground, [healer/runbooks.exs](healer/runbooks.exs)) with the outcome `untreated`.
+playground, [healer/policy.json](healer/policy.json)) with the outcome `untreated`.
 
 The runbook that acts is the root service's own, triggered only by that
 service's own probe (exact principals: `patient:<name>`, or `probe:k8s` for
@@ -133,8 +133,8 @@ incident's in full, the dependency incidents' header and treatments
  │ shop-notifications  notifications (Rust SDK)─┼──┤   host.docker.internal:17443
  │ shop-orders         orders (BEAM probe) ─────┼──┤   ┌──────────────────────────────┐
  │ heals               heal-k8s (release) ──────┼──┴──►│ healer (release image)       │
- └──────────────────────────────────────────────┘      │ 127.0.0.1:17443, runbooks    │
-                                                        │ from healer/runbooks.exs     │
+ └──────────────────────────────────────────────┘      │ 127.0.0.1:17443, the signed  │
+                                                        │ policy: healer/policy.json   │
                                                         │ Postgres in a container      │
                                                         └──────────────────────────────┘
 ```
@@ -163,18 +163,33 @@ incident's in full, the dependency incidents' header and treatments
   for `HEALS_HOST` from the same dev CA); each goes into its namespace as
   Secret `heals-probe`. ConfigMap `heals-healer` carries the healer's
   address and its public signing key, which every probe pins.
-- **Runbooks** ([healer/runbooks.exs](healer/runbooks.exs)) replace the healer's config runbooks
-  for this run: through the released healer's `bin/healer rpc` once it is
-  up, or before it starts from source ([healer/playground.exs](healer/playground.exs)). Each names its executor and senders as exact principals:
-  `patient:<name>` for the service's own probe, `probe:k8s` for heal-k8s. So
-  checkout's SDK can't make heal-k8s roll back the deployment, and heal-k8s's
-  reports can't open checkout's circuit.
+- **Policy** ([healer/policy.json](healer/policy.json)): the healer's
+  policy file (`HEALS_POLICY_FILE`), signed by the playground's policy key
+  with `heals policy sign`, read at start in either mode: the runbooks
+  (they replace the image's sample ones), the security signal rule and a
+  45 s quiet period. `@ALERTMANAGER@` in it stands for the recipes'
+  Alertmanager ingest principal, which `playground.sh` fills in before
+  signing (JSON has no comments, so the file's notes are here). Each
+  runbook names its executor and senders as exact principals:
+  `patient:<name>` for the service's own probe, `probe:k8s` for heal-k8s,
+  `ingest:<12 hex>` for Alertmanager. So checkout's SDK can't make heal-k8s
+  roll back the deployment, heal-k8s's reports can't open checkout's
+  circuit, and only Alertmanager's alerts (the security recipes': Falco,
+  Tetragon, Hubble) can quarantine a pod or deny egress. The security
+  runbooks (`security/shell_in_pod`, `security/shell_in_pod_tetragon`,
+  `checkout/new_egress`, `payments/new_egress`) are the recipes'
+  responses: see [shell-in-a-pod](../recipes/shell-in-a-pod/README.md) and
+  [new-egress](../recipes/new-egress/README.md).
 - **One more namespace**, `shop-loadgen`, for the load generator; it isn't a
   patient and has no probe.
-- **Autonomy:** the healer's default, `assist`. Every remedy here is level 1
-  or 2, which `assist` runs without approval; the healer still checks the
-  verdict, the offered remedies, budgets and flapping first, then verifies
-  each treatment (10 s grace, 30 s settle) and keeps it or rolls it back.
+- **Autonomy:** the healer's default, `assist`. Every remedy the faults
+  use is level 1 or 2, which `assist` runs without approval; the healer
+  still checks the verdict, the offered remedies, budgets and flapping
+  first, then verifies each treatment (10 s grace, 30 s settle) and keeps
+  it or rolls it back. The security runbooks' remedies are level 3, and a
+  security incident waits for approval whatever the level, and freezes its
+  patient's auto-heal until a person lifts it (`./playground.sh lift
+  <patient>`).
 
 ## How the SDKs are vendored
 
@@ -209,9 +224,9 @@ is built from the context's `app/probes/heal_k8s` the same way as the services.
 | [loadgen/](loadgen/) | The load generator (Go, standard library) |
 | [heal-k8s/Dockerfile](heal-k8s/Dockerfile) | heal-k8s (app's `probes/heal_k8s`) as an image for the cluster, from source only |
 | [deploy/namespaces.yaml](deploy/namespaces.yaml), [deploy/shop.yaml](deploy/shop.yaml), [deploy/heal-k8s.yaml](deploy/heal-k8s.yaml), [deploy/loadgen.yaml](deploy/loadgen.yaml) | Namespaces, the four Deployments and Services in flow mode, heal-k8s with its RBAC, the load generator |
-| [healer/runbooks.exs](healer/runbooks.exs) | The shop's runbooks (none for dependency symptoms) and a 45 s quiet period, applied to the healer in either mode |
+| [healer/policy.json](healer/policy.json) | The healing policy: the shop's runbooks (none for dependency symptoms), the security recipes' runbooks and security signal rule, a 45 s quiet period; signed and read by the healer in either mode |
 | [healer/compose.yaml](healer/compose.yaml) | The released healer and its Postgres, as `up` runs them |
-| [healer/playground.exs](healer/playground.exs) | From source: applies runbooks.exs, starts the healer and logs each probe session with its principal |
+| [healer/playground.exs](healer/playground.exs) | From source: starts the healer (it reads the signed policy) and logs each probe session with its principal |
 
 Moved here from heals-dev/app (`examples/polyglot-shop`, app commit
 `0fbb814`) on 12 Dec 2026. The runs recorded that day, and what each fault

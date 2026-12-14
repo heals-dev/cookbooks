@@ -1,0 +1,122 @@
+{
+  "runbooks": [
+    {
+      "name": "checkout/payment_gateway_down",
+      "patient": "checkout",
+      "kind": "crash",
+      "source": "payments-gateway",
+      "executor": "patient:checkout",
+      "senders": ["patient:checkout"],
+      "reason": "checkout's payment gateway is failing: open the circuit to the fallback queue.",
+      "steps": [{"remedy": "open_circuit", "params": {}}]
+    },
+    {
+      "name": "checkout/crash_loop_after_deploy",
+      "patient": "checkout",
+      "kind": "crash",
+      "source": "deployment/checkout",
+      "executor": "probe:k8s",
+      "senders": ["probe:k8s"],
+      "reason": "checkout is crash-looping after a deploy: return it to its previous revision.",
+      "steps": [{"remedy": "rollback_rollout", "params": {"workload": "{{source}}"}}]
+    },
+    {
+      "name": "payments/poison_message",
+      "patient": "payments",
+      "kind": "crash",
+      "source": "payments-consumer",
+      "executor": "patient:payments",
+      "senders": ["patient:payments"],
+      "reason": "A poison payment blocks the queue: quarantine it.",
+      "steps": [{"remedy": "quarantine_message", "params": {}}]
+    },
+    {
+      "name": "notifications/bad_config",
+      "patient": "notifications",
+      "kind": "crash",
+      "source": "notifications-sender",
+      "executor": "patient:notifications",
+      "senders": ["patient:notifications"],
+      "reason": "Every send fails since a config push: put the last known-good config back.",
+      "steps": [{"remedy": "revert_config", "params": {}}]
+    },
+    {
+      "name": "orders/orders_gave_up",
+      "patient": "orders",
+      "kind": "supervisor_gave_up",
+      "source": "Elixir.PatientZero.Orders.Supervisor",
+      "executor": "patient:orders",
+      "senders": ["patient:orders"],
+      "reason": "The orders supervisor gave up: quarantine the poison order, restart the subtree.",
+      "steps": [
+        {"remedy": "quarantine_message", "params": {}},
+        {"remedy": "restart_child", "params": {"supervisor": "Elixir.Orders.Supervisor", "child": "{{source}}"}}
+      ]
+    },
+    {
+      "name": "security/shell_in_pod",
+      "patient": "*",
+      "kind": "vital",
+      "source": "heals shell in a patient pod",
+      "executor": "probe:k8s",
+      "senders": ["@ALERTMANAGER@"],
+      "reason": "Falco saw an interactive shell in this pod: cut its egress, take it out of its Service, keep it running for forensics.",
+      "steps": [
+        {"remedy": "deny_egress", "params": {"workload": "{{subject}}", "dns": false}},
+        {"remedy": "quarantine_pod", "params": {"workload": "{{subject}}"}}
+      ]
+    },
+    {
+      "name": "security/shell_in_pod_tetragon",
+      "patient": "*",
+      "kind": "vital",
+      "source": "TetragonShellExec",
+      "executor": "probe:k8s",
+      "senders": ["@ALERTMANAGER@"],
+      "reason": "Tetragon saw a shell run programs in this pod: cut its egress, take it out of its Service, keep it running for forensics.",
+      "steps": [
+        {"remedy": "deny_egress", "params": {"workload": "{{subject}}", "dns": false}},
+        {"remedy": "quarantine_pod", "params": {"workload": "{{subject}}"}}
+      ]
+    },
+    {
+      "name": "checkout/new_egress",
+      "patient": "checkout",
+      "kind": "vital",
+      "source": "HubbleNewEgress",
+      "executor": "probe:k8s",
+      "senders": ["@ALERTMANAGER@"],
+      "reason": "checkout sent to an address outside the cluster it never used: deny its egress but to payments and notifications.",
+      "steps": [
+        {"remedy": "deny_egress", "params": {"workload": "deployment/checkout", "dns": true,
+          "allow_egress": [{"namespace": "shop-payments"}, {"namespace": "shop-notifications"}]}}
+      ]
+    },
+    {
+      "name": "checkout/privileged_deploy",
+      "patient": "checkout",
+      "kind": "vital",
+      "source": "KyvernoPrivilegedContainer",
+      "executor": "probe:k8s",
+      "senders": ["@ALERTMANAGER@"],
+      "reason": "Kyverno (audit) let in a privileged checkout container: return checkout to its previous revision.",
+      "steps": [{"remedy": "rollback_rollout", "params": {"workload": "deployment/checkout"}}]
+    },
+    {
+      "name": "payments/new_egress",
+      "patient": "payments",
+      "kind": "vital",
+      "source": "HubbleNewEgress",
+      "executor": "probe:k8s",
+      "senders": ["@ALERTMANAGER@"],
+      "reason": "payments sent to an address outside the cluster it never used: deny its egress (it calls nothing but the healer).",
+      "steps": [
+        {"remedy": "deny_egress", "params": {"workload": "deployment/payments", "dns": true}}
+      ]
+    }
+  ],
+  "security_signals": [
+    {"sender": "@ALERTMANAGER@", "sources": ["heals shell in a patient pod", "TetragonShellExec", "HubbleNewEgress", "KyvernoPrivilegedContainer"]}
+  ],
+  "quiet_after_ms": 45000
+}
