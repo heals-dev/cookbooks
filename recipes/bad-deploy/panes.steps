@@ -1,9 +1,9 @@
-# The steps under panes.cast on heals.dev, in plain English.
-# Each line: seconds into the recording as played (idle time capped at 1 s) | the step.
+# The subtitles under panes.cast on heals.dev: one at a time, 5 to 8 words, plain English.
+# Each line: seconds into the recording as played (idle time capped at 1 s) | the subtitle.
 # Re-recording changes the times: check them against the new panes.cast.
-0    | The online shop is running normally. Left: the script that breaks it. Right, top to bottom: the checkout pods, their logs, and what heals is doing.
-1.6  | Someone ships a new version of checkout. It crashes as soon as it starts: the error shows in the logs on the right.
-5.2  | heals sees checkout crashing right after a deploy and rolls it back to the version that worked. Nobody had to step in.
-6.1  | The working version comes back up on the right. heals keeps watching to make sure checkout stays healthy.
-27.1 | checkout stayed healthy, so heals keeps the rollback.
-29.7 | The script checks the result: the bad version is gone and every order goes through again.
+0    | The shop runs normally, taking orders
+1.6  | A new checkout version crashes on start
+5.2  | heals rolls checkout back on its own
+6.1  | The working version comes back up
+27.1 | checkout stays healthy, so heals keeps it
+29.7 | Every order goes through again
