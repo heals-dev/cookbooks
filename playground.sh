@@ -690,7 +690,15 @@ deploy() {
       --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   done
   tagged "$shop/deploy/shop.yaml" | kubectl apply -f - >/dev/null
-  tagged "$shop/deploy/heal-k8s.yaml" | kubectl apply -f - >/dev/null
+  local hk
+  hk="$(tagged "$shop/deploy/heal-k8s.yaml")"
+  # Cilium gives a relabelled pod its new identity seconds later: heal-k8s
+  # waits for it before it reports an isolation applied.
+  if kubectl get crd ciliumendpoints.cilium.io >/dev/null 2>&1; then
+    hk="${hk//            - --networkpolicy-enforced/            - --networkpolicy-enforced$'\n'            - --networkpolicy-check=cilium}"
+    note "Cilium: heal-k8s checks that each isolation is enforced (--networkpolicy-check=cilium)"
+  fi
+  printf '%s\n' "$hk" | kubectl apply -f - >/dev/null
   for s in "${services[@]}"; do kubectl -n "shop-$s" rollout status "deployment/$s" --timeout=180s >/dev/null; done
   kubectl -n heals rollout status deployment/heal-k8s --timeout=120s >/dev/null
   tagged "$shop/deploy/loadgen.yaml" | kubectl apply -f - >/dev/null

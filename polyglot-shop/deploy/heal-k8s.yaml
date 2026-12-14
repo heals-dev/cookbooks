@@ -128,6 +128,12 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+  # On Cilium, playground.sh adds --networkpolicy-check=cilium: heal-k8s
+  # reports an isolation applied only once the pod's CiliumEndpoint carries
+  # the new labels, so the policy really bites. Unused elsewhere.
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumendpoints"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
