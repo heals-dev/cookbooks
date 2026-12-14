@@ -3,8 +3,8 @@
 # is about (outlined, with the step number; see panes.layout.json) | the subtitle.
 # Re-recording changes the times: check them against the new panes.cast.
 0    | pods   | The shop runs normally, taking orders
-1.6  | logs   | A new checkout version crashes on start
-5.2  | heals  | heals rolls checkout back on its own
-6.1  | pods   | The working version comes back up
-27.1 | heals  | checkout stays healthy, so heals keeps it
-29.7 | recipe | Every order goes through again
+2.0  | logs   | A new checkout version crashes on start
+6.0  | heals  | heals rolls checkout back on its own
+6.6  | pods   | The working version comes back up
+26.5 | heals  | checkout stays healthy, so heals keeps it
+28.9 | recipe | Every order goes through again
