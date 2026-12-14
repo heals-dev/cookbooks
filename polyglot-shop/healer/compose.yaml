@@ -1,0 +1,108 @@
+# The playground's healer from the release image, and its Postgres
+# (playground.sh starts it as Compose project heals-playground; the default
+# mode). It follows heals-dev/app's deploy/compose/compose.yaml, with the
+# playground's ports, every port on this machine's loopback only, and no
+# restart: the shop's runbooks are applied to the running healer through
+# its rpc (runbooks.exs), so a healer that restarted on its own would run
+# without them. playground.sh's `up` starts it and applies them again.
+#
+# It reads what `heals init` (run from the same image) wrote in $HEALS_DIR:
+#   healer.env    the healer's environment, DATABASE_URL included
+#   healer/       its certificate, CA, signing key and approvers.json, given
+#                 to the healer as Compose secrets at /etc/heals
+#   db/password   Postgres' password (the same as in DATABASE_URL), a secret
+#
+# The healer runs in Postgres' network namespace and reaches it over
+# loopback; Postgres listens on 127.0.0.1 only. Published on 127.0.0.1:
+# the probe link (HEALS_PROBE_PORT, mutual TLS), HTTP ingest
+# (HEALS_INGEST_PORT, TLS and a token) and the approvals API
+# (HEALS_APPROVALS_PORT). Pods reach the first two through Docker Desktop's
+# host.docker.internal (kind) or Lima's 192.168.5.2 (k3s), both of which
+# forward to this machine's loopback.
+name: heals-playground
+
+services:
+  db:
+    # postgres:17-alpine (PostgreSQL 17.12), the image index pinned by digest
+    # (the same as heals-dev/app's deploy/compose).
+    image: docker.io/library/postgres@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    user: "70:70"
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    environment:
+      POSTGRES_USER: heals
+      POSTGRES_DB: heals
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets:
+      - source: db_password
+        uid: "70"
+        gid: "70"
+        mode: 0400
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70,mode=0700
+      - /tmp:uid=70,gid=70,mode=0700
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # The healer's listeners (it runs in this namespace).
+      - "127.0.0.1:${HEALS_PROBE_PORT:-17443}:7443"          # probe link
+      - "127.0.0.1:${HEALS_INGEST_PORT:-17480}:7480"         # HTTP ingest
+      - "127.0.0.1:${HEALS_APPROVALS_PORT:-17490}:7490"      # approvals API
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "heals", "-d", "heals"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  healer:
+    # playground.sh's healer_image: a digest it verified with cosign.
+    image: ${HEALS_HEALER_IMAGE:?set by playground.sh}
+    network_mode: "service:db"
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ${HEALS_DIR:?set by playground.sh}/healer.env
+        required: true
+    environment:
+      HEALS_AUTONOMY: assist
+    secrets:
+      - {source: healer_crt, target: /etc/heals/tls/healer.crt, uid: "10001", gid: "10001", mode: 0400}
+      - {source: healer_key, target: /etc/heals/tls/healer.key, uid: "10001", gid: "10001", mode: 0400}
+      - {source: healer_ca, target: /etc/heals/tls/ca.crt, uid: "10001", gid: "10001", mode: 0400}
+      - {source: signing_key, target: /etc/heals/keys/healer.key.json, uid: "10001", gid: "10001", mode: 0400}
+      - {source: approvers, target: /etc/heals/approvers.json, uid: "10001", gid: "10001", mode: 0400}
+    tmpfs:
+      - /run/heals:uid=10001,gid=10001,mode=0700
+      - /tmp:uid=10001,gid=10001,mode=0700
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/app/bin/healer", "rpc", "Healer.Release.health()"]
+      interval: 5s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    stop_grace_period: 30s
+
+secrets:
+  db_password:
+    file: ${HEALS_DIR}/db/password
+  healer_crt:
+    file: ${HEALS_DIR}/healer/tls/healer.crt
+  healer_key:
+    file: ${HEALS_DIR}/healer/tls/healer.key
+  healer_ca:
+    file: ${HEALS_DIR}/healer/tls/ca.crt
+  signing_key:
+    file: ${HEALS_DIR}/healer/keys/healer.key.json
+  approvers:
+    file: ${HEALS_DIR}/healer/approvers.json
+
+volumes:
+  pgdata:

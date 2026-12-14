@@ -4,7 +4,8 @@
 # Alertmanager webhook (HTTP ingest) on this machine. install.sh fills in
 # the address pods reach it at (lib/common.sh: host.docker.internal under
 # kind, 192.168.5.2 under Lima). The ingest token is the playground's, from
-# a Secret install.sh makes (heals-ingest, key token).
+# a Secret install.sh makes (heals-ingest, key token), with the playground's
+# CA (key ca.crt): ingest is TLS.
 server:
   global:
     scrape_interval: 15s
@@ -56,7 +57,7 @@ alertmanager:
     receivers:
       - name: heals
         webhook_configs:
-          - url: http://@HEALS_HOST@:17480/ingest/alertmanager
+          - url: https://@HEALS_HOST@:@HEALS_INGEST_PORT@/ingest/alertmanager
             # heals closes an incident when its signals stop; resolved
             # notifications are skipped, so don't send them.
             send_resolved: false
@@ -64,6 +65,10 @@ alertmanager:
               authorization:
                 type: Bearer
                 credentials_file: /etc/heals-ingest/token
+              # The healer's certificate names @HEALS_HOST@, from the
+              # playground's CA.
+              tls_config:
+                ca_file: /etc/heals-ingest/ca.crt
 
 kube-state-metrics:
   enabled: false

@@ -1,14 +1,22 @@
 # Shared by the recipes' scripts (sourced, not run). It talks to the heals
 # playground (playground.sh, next to this lib/): its cluster, its healer on
-# this machine and the healer's database in heals-dev/app's dev Postgres.
+# this machine and the healer's database: the released healer's Postgres
+# container (heals-playground-db-1, database heals), or with a playground
+# from source (HEALS_FROM_SOURCE=1) heals-dev/app's dev Postgres (database
+# heals_playground). playground.sh's `up` records which in $heals_state/mode.
 # shellcheck shell=bash disable=SC2034  # variables are for the scripts that source this
 
 cookbooks="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 playground="$cookbooks/playground.sh"
 heals_state="${HEALS_PLAYGROUND_STATE:-$HOME/.cache/heals-playground}"
 heals_ingest_port="${HEALS_PLAYGROUND_INGEST_PORT:-17480}"
-heals_pg="${HEALS_PG_CONTAINER:-heals-dev-postgres-1}"
-heals_db="${HEALS_DB:-heals_playground}"
+if [ "$(cat "$heals_state/mode" 2>/dev/null)" = source ]; then
+  heals_pg="${HEALS_PG_CONTAINER:-heals-dev-postgres-1}"
+  heals_db="${HEALS_DB:-heals_playground}"
+else
+  heals_pg="${HEALS_PG_CONTAINER:-heals-playground-db-1}"
+  heals_db="${HEALS_DB:-heals}"
+fi
 cluster=heals-playground
 
 # CLUSTER=kind (default): the playground's kind cluster on Docker Desktop,
@@ -39,7 +47,8 @@ need() {
   [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}"
 }
 
-# The playground must be up: its cluster, and its healer with an ingest token.
+# The playground must be up: its cluster, and its healer with an ingest token
+# and the CA its certificate is from.
 need_playground() {
   if [ "$CLUSTER" = kind ]; then
     grep -qx "$cluster" <<<"$(kind get clusters 2>/dev/null)" || die "no kind cluster $cluster: run ./playground.sh up"
@@ -48,7 +57,8 @@ need_playground() {
       die "CLUSTER=k3s but the current kubeconfig context isn't a k3s cluster"
   fi
   [ -s "$heals_state/ingest.token" ] || die "no ingest token in $heals_state: is the playground's healer running?"
-  docker ps --format '{{.Names}}' | grep -qx "$heals_pg" || die "the dev Postgres ($heals_pg) isn't running"
+  [ -s "$heals_state/ca.crt" ] || die "no CA in $heals_state: run ./playground.sh up again"
+  docker ps --format '{{.Names}}' | grep -qx "$heals_pg" || die "the healer's Postgres ($heals_pg) isn't running"
 }
 
 # psql_q SQL [name=value ...]: values only ever as :'name' literals.

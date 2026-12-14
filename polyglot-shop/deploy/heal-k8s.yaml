@@ -188,8 +188,10 @@ spec:
           type: RuntimeDefault
       containers:
         - name: heal-k8s
+          # playground.sh puts the release's digest here, or from source
+          # the image it built and loaded into the node.
           image: heals-playground/heal-k8s:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           env:
             - name: HEALS_HEALER
               valueFrom:
@@ -203,6 +205,9 @@ spec:
             - --tls-key=/etc/heals/tls/tls.key
             - --tls-ca=/etc/heals/tls/ca.crt
             - --healer-key=/etc/heals/healer/healer.pub.json
+            # smoke_noop, the remedy that does nothing, for every patient:
+            # heals doctor --smoke heals a patient with it end to end.
+            - --offer-smoke
           resources:
             requests:
               cpu: 50m
