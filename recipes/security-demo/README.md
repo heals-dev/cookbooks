@@ -50,9 +50,8 @@ CLUSTER=k3s recipes/security-demo/run.sh cleanup    # delete the policies and th
 ```
 
 - `TARGET` (default 1.0.0.1) is the outside address. A destination is new
-  for 30 minutes after payments first used it, so pick another for a second
-  run within that time (1.0.0.2, 1.1.1.2, 94.140.14.14, 208.67.222.222
-  answer HTTP).
+  only the first time payments calls it (until Cilium restarts), so give
+  each run its own (`tools/record-demo.sh` picks one).
 - `PACE` (default 2) is the pause between steps, in seconds.
 - heals treats a patient at most 3 times in 10 minutes per executor
   (its budget); the demo needs 2, and says when to run again if an earlier

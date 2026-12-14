@@ -25,8 +25,8 @@
 # (recipes/new-egress/cluster.sh), and the detectors installed:
 # recipes/shell-in-a-pod/install.sh, install-tetragon.sh and
 # recipes/new-egress/install.sh. TARGET (default 1.0.0.1) is the outside
-# address: a destination is new for 30 minutes after payments first uses
-# it, so pick another for a second run within that time. PACE (default 2)
+# address: a destination is new only the first time payments calls it
+# (until Cilium restarts), so give each run its own. PACE (default 2)
 # is the pause in seconds between steps, for the viewer.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

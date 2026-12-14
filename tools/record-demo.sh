@@ -11,7 +11,7 @@
 # Needs the playground up (CLUSTER=k3s for the security demo, with Cilium
 # and the detectors installed: recipes/security-demo/README.md), tmux,
 # asciinema 3 and python3. For the security demo, TARGET must be an address
-# payments hasn't called in the last 30 minutes, or Hubble stays quiet
+# payments has never called, or Hubble stays quiet
 # (by design: it alerts on new destinations); the default picks one.
 set -euo pipefail
 top="$(cd "$(dirname "$0")/.." && pwd)"

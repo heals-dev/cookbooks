@@ -40,10 +40,9 @@ recipes/new-egress/check.sh          # the incident, approved and contained, che
 recipes/new-egress/cleanup.sh        # undo the egress deny, lift the freeze (check runs it; KEEP=1 skips)
 ```
 
-A destination is new for 30 minutes after checkout first used it: the
-alert fires once for it, and heals takes the re-sent alert only once. For
-another run within that time, give break.sh and check.sh another
-`TARGET`.
+A destination is new only the first time checkout uses it (until Cilium
+restarts): the alert fires for 3 minutes and resolves, so it reaches heals
+once. For another run, give break.sh and check.sh another `TARGET`.
 
 ## What happens
 
@@ -53,8 +52,8 @@ another run within that time, give break.sh and check.sh another
    `break.sh` adds an ephemeral busybox container to the checkout pod. It
    shares the pod's network, so Hubble attributes the flow to checkout.
 2. **Alert.** The rule `HubbleNewEgress` keeps external egress series (no
-   destination namespace) from shop workloads that didn't exist 30 minutes
-   earlier (`unless ... offset 30m`). It leaves out:
+   destination namespace) from shop workloads that didn't exist 3 minutes
+   earlier (`unless ... offset 3m`): a destination's first flow. It leaves out:
    - the pod network (10.0.0.0/8);
    - kind's node network (172.16.0.0/12);
    - the healer's address, which every probe dials: 192.168.65.254 for

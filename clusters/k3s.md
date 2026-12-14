@@ -31,6 +31,23 @@ The node stays `NotReady` until Cilium runs.
 Colima is an alternative: `colima start --kubernetes` (k3s inside, on Lima).
 Its VM sees the Mac at the same address.
 
+## Many connections at once (recordings)
+
+Lima forwards the API port (6443) to the Mac. Under many connections at
+once (a recording's watches and log follows next to a demo's `kubectl
+exec`), that forward can hang: `kubectl` then times out from the Mac while
+k3s inside the VM is fine. An OpenSSH tunnel holds up; the API's
+certificate names 127.0.0.1, so TLS still verifies:
+
+```sh
+ssh -F ~/.lima/heals-k3s/ssh.config -f -N -L 16443:127.0.0.1:6443 lima-heals-k3s
+sed 's#127.0.0.1:6443#127.0.0.1:16443#' ~/.lima/heals-k3s/copied-from-guest/kubeconfig.yaml >~/.kube/heals-k3s-tunnel
+export KUBECONFIG=~/.kube/heals-k3s-tunnel
+```
+
+If the forward has hung already, `limactl stop heals-k3s` and `limactl
+start heals-k3s` clear it (the cluster keeps its state).
+
 ## How pods reach the healer
 
 The healer runs on the Mac, on 127.0.0.1 (probe link 17443, HTTP ingest

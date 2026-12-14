@@ -88,9 +88,9 @@ couldn't attach. It says detection isn't affected.
    on kind), so heals couldn't tell whose it is.
 2. **Alert.** Prometheus scrapes Tetragon. The rule `TetragonShellExec`
    sets `heals_patient` from the namespace and `heals_subject` to
-   `pod/<name>`. It fires for 10 minutes after the pod's last match, as
+   `pod/<name>`. It fires for 3 minutes after the pod's last match, as
    one alert: a second shell in the same pod within that time is no new
-   signal (heals takes a re-sent alert once).
+   signal. It resolves before Alertmanager would send it again.
 3. **heals.** Alertmanager's webhook, as above.
 
 The policy leaves out the container's own process tree (`matchPIDs`: PID 1

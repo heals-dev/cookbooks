@@ -1,8 +1,10 @@
 # Prometheus alert rule: Tetragon's heals-shell-exec policy matched in a shop
 # namespace. heals_patient comes from the namespace (shop-<patient>),
 # heals_subject is pod/<name>. Fires while matches keep being counted, and
-# for 10 minutes after a new series appears (increase() can't see a
-# counter's first sample).
+# for 3 minutes after a new series appears (increase() can't see a
+# counter's first sample). 3 minutes, not more: the alert then resolves
+# before Alertmanager's repeat (5 min) would send it again and open a new
+# incident once heals has closed the first.
 groups:
   - name: heals-shell-in-a-pod-tetragon
     rules:
@@ -10,10 +12,10 @@ groups:
         expr: |
           label_replace(label_replace(
             sum by (namespace, workload, pod) (
-              increase(tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"}[10m]) > 0
+              increase(tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"}[3m]) > 0
               or
               (tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"}
-                unless tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"} offset 10m)
+                unless tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"} offset 3m)
             ),
             "heals_patient", "$1", "namespace", "shop-(.+)"),
             "heals_subject", "pod/$1", "pod", "(.+)")
