@@ -27,16 +27,17 @@ colour() {
 
 printf '%swatching heals: incidents and intent log entries from now%s\n' "$dim" "$off"
 while :; do
-  # Incidents opened since the start.
+  # Incidents opened since the start, at heals' time of opening (first_seen_at
+  # is the alert's own clock, which can differ from the healer's).
   while IFS='|' read -r id kind source sev at; do
     [ -n "$id" ] || continue
     case "$seen" in *" $id "*) continue ;; esac
     seen="$seen$id "
     printf '%s %sincident%s %s %s %s(%s)%s\n' "$at" "$bold" "$off" "$kind" "${source:0:48}" "$dim" "$sev" "$off"
   done < <(psql_q "select left(id::text, 8), kind, source, severity,
-      to_char(first_seen_at at time zone 'utc', 'HH24:MI:SS')
-    from incidents where floor(extract(epoch from first_seen_at) * 1000000) > :'since'::bigint
-    order by first_seen_at" since="$since")
+      to_char(inserted_at at time zone 'utc', 'HH24:MI:SS')
+    from incidents where floor(extract(epoch from inserted_at) * 1000000) > :'since'::bigint
+    order by inserted_at" since="$since")
 
   # The intent log, in order.
   while IFS='|' read -r seq at event patient what; do

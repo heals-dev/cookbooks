@@ -1,9 +1,10 @@
 # The subtitles under panes.cast on heals.dev: one at a time, 5 to 8 words, plain English.
-# Each line: seconds into the recording as played (idle time capped at 1 s) | the subtitle.
+# Each line: seconds into the recording as played (idle time capped at 1 s) | the pane it
+# is about (outlined, with the step number; see panes.layout.json) | the subtitle.
 # Re-recording changes the times: check them against the new panes.cast.
-0    | The shop runs normally, taking orders
-1.6  | A new checkout version crashes on start
-5.2  | heals rolls checkout back on its own
-6.1  | The working version comes back up
-27.1 | checkout stays healthy, so heals keeps it
-29.7 | Every order goes through again
+0    | pods   | The shop runs normally, taking orders
+1.6  | logs   | A new checkout version crashes on start
+5.2  | heals  | heals rolls checkout back on its own
+6.1  | pods   | The working version comes back up
+27.1 | heals  | checkout stays healthy, so heals keeps it
+29.7 | recipe | Every order goes through again

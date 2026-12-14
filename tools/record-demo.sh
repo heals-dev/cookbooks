@@ -21,7 +21,7 @@ dir="$top/recipes/$name"
 
 case "$name" in
   security-demo)
-    export DEMO_NS=shop-payments DEMO_APP=payments DEMO_LOGS="${DEMO_LOGS:-falco:falco:app.kubernetes.io/name=falco}"
+    export DEMO_NS=shop-payments DEMO_APP=payments DEMO_DETECTORS="${DEMO_DETECTORS-falco tetragon hubble}"
     # Public resolvers' addresses: the call only has to leave the cluster
     # (the demo says whether it was answered). The first not yet used from
     # this machine is taken; used ones are listed in demo-targets.
@@ -43,7 +43,7 @@ esac
 tee_file="$(mktemp)"
 trap 'rm -f "$tee_file"' EXIT
 export DEMO_TEE="$tee_file"
-rm -f "$dir/panes.cast" "$dir/timeline.json"
+rm -f "$dir/panes.cast" "$dir/panes.layout.json" "$dir/timeline.json"
 cd "$top"
 python3 -I tools/timeline.py "recipes/$name/timeline.json" \
   "tools/record-panes.sh recipes/$name/panes.cast recipes/$name/run.sh"

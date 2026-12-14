@@ -1,12 +1,14 @@
 # The subtitles under panes.cast on heals.dev: one at a time, 5 to 8 words, plain English.
-# Each line: seconds into the recording as played (idle time capped at 1 s) | the subtitle.
+# Each line: seconds into the recording as played (idle time capped at 1 s) | the pane it
+# is about (outlined, with the step number; see panes.layout.json) | the subtitle.
 # Re-recording changes the times: check them against the new panes.cast.
-0    | The shop runs normally, taking orders
-5.4  | An attacker opens a shell in payments
-7.8  | Falco, Tetragon and Hubble alert heals
-12.2 | heals freezes payments and asks people
-13.8 | Two approve: evidence saved, pod cut off
-19.1 | The attacker's call is blocked
-21.4 | payments stays healthy, so heals keeps it
-23.7 | One more approves: payments can't call out
-28.2 | Contained, and not one order failed
+0    | pods   | The shop runs normally, taking orders
+5.4  | recipe | An attacker opens a shell in payments
+7.8  | recipe | Falco, Tetragon and Hubble alert heals
+12.2 | heals  | heals freezes payments and asks people
+13.8 | heals  | Two approve: evidence saved, pod cut off
+15.8 | pods   | A fresh payments pod takes over
+19.1 | recipe | The attacker's call is blocked
+21.4 | heals  | payments stays healthy, so heals keeps it
+23.7 | recipe | One more approves: payments can't call out
+28.2 | recipe | Contained, and not one order failed
