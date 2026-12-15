@@ -55,7 +55,7 @@ doctor` runs `heals doctor` again.
 ## The healer: the release, or from source
 
 By default the playground runs heals as released: the healer and heal-k8s
-from the v0.1.2 images, by the digests pinned at the top of
+from the v0.1.3 images, by the digests pinned at the top of
 [playground.sh](playground.sh) (`heals_version`, `healer_image`,
 `heal_k8s_image`). `up` checks each with `cosign verify` against the
 identity of heals-dev/app's release workflow for that tag, and stops if

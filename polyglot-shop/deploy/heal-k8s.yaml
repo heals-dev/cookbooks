@@ -97,7 +97,9 @@ rules:
     verbs: ["get", "list", "update"]
   - apiGroups: ["apps"]
     resources: ["replicasets"]
-    verbs: ["get", "list"]
+    # patch: heals.dev/known-good on a revision that ran stable (v0.1.3);
+    # rollback_rollout returns only to one.
+    verbs: ["get", "list", "patch"]
   - apiGroups: [""]
     resources: ["configmaps"]
     verbs: ["get", "list", "update"]
