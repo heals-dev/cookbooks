@@ -237,6 +237,14 @@ Two things to know:
 - **What the response leaves** is for a person: the quarantined pod (with
   its labels recorded in the annotation `heals.dev/quarantined-labels`),
   the `heals-deny-egress-<id>` policy, and the freeze.
+- **Health checks that start a shell look like a shell.** Tetragon's
+  policy counts every shell a patient's container starts outside its own
+  process tree, and an exec probe such as `sh -c "pg_isready ..."` is one,
+  every few seconds. Falco's rule needs a terminal, so it stays quiet.
+  Run the check without a shell (`command: [pg_isready, -U, app]`) or use
+  an `httpGet` or `tcpSocket` probe. On a pilot, one such probe kept
+  `TetragonShellExec` firing for hours; when Alertmanager restarted, the
+  alert reached heals again and froze the patient.
 
 ## Files
 

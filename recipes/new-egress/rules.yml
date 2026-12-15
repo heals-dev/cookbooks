@@ -6,8 +6,14 @@
 # minutes, before Alertmanager's repeat (5 min) would send it again, so heals
 # gets one alert per new destination. A firing window of 30 minutes was
 # re-sent every 5 and, once heals had closed the first incident, opened a
-# new one each time. Hubble keeps a series until Cilium restarts: after a
-# restart every destination in use is new once more.
+# new one each time.
+#
+# "and on(instance) (up offset 3m == 1)": only when Prometheus scraped the
+# same Hubble endpoint 3 minutes ago. Without it, a Prometheus restart (no
+# samples from 3 minutes ago) or a Cilium restart (Hubble's series start
+# over) makes every destination in use look new at once: on a pilot node
+# that ran out of memory, Prometheus was killed and 12 alerts for old
+# destinations reached heals in the same second.
 #
 # Outside the cluster: no destination namespace, and not the pod network
 # (10.0.0.0/8), kind's node network (172.16.0.0/12) or the healer's address
@@ -26,6 +32,7 @@ groups:
                 destination_ip!~"10\\..*|172\\.(1[6-9]|2[0-9]|3[01])\\..*|192\\.168\\.65\\.254|192\\.168\\.5\\.2"}
               unless
               hubble_flows_processed_total{source_namespace=~"shop-.+", traffic_direction="egress", destination_namespace=""} offset 3m
+              and on(instance) (up offset 3m == 1)
             ),
             "heals_patient", "$1", "source_namespace", "shop-(.+)"),
             "heals_subject", "$1", "destination_ip", "(.+)")

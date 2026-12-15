@@ -40,8 +40,7 @@ recipes/new-egress/check.sh          # the incident, approved and contained, che
 recipes/new-egress/cleanup.sh        # undo the egress deny, lift the freeze (check runs it; KEEP=1 skips)
 ```
 
-A destination is new only the first time checkout uses it (until Cilium
-restarts): the alert fires for 3 minutes and resolves, so it reaches heals
+A destination is new only the first time checkout uses it: the alert fires for 3 minutes and resolves, so it reaches heals
 once. For another run, give break.sh and check.sh another `TARGET`.
 
 ## What happens
@@ -53,7 +52,10 @@ once. For another run, give break.sh and check.sh another `TARGET`.
    shares the pod's network, so Hubble attributes the flow to checkout.
 2. **Alert.** The rule `HubbleNewEgress` keeps external egress series (no
    destination namespace) from shop workloads that didn't exist 3 minutes
-   earlier (`unless ... offset 3m`): a destination's first flow. It leaves out:
+   earlier (`unless ... offset 3m`): a destination's first flow. It counts
+   only when Prometheus scraped the same Hubble endpoint 3 minutes earlier,
+   so a Prometheus or Cilium restart doesn't make every destination new. It
+   leaves out:
    - the pod network (10.0.0.0/8);
    - kind's node network (172.16.0.0/12);
    - the healer's address, which every probe dials: 192.168.65.254 for

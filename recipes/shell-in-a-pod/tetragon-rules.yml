@@ -4,7 +4,9 @@
 # for 3 minutes after a new series appears (increase() can't see a
 # counter's first sample). 3 minutes, not more: the alert then resolves
 # before Alertmanager's repeat (5 min) would send it again and open a new
-# incident once heals has closed the first.
+# incident once heals has closed the first. A new series counts only when
+# Prometheus scraped the same Tetragon endpoint 3 minutes ago ("up offset
+# 3m"): after a Prometheus or Tetragon restart, every series looks new.
 groups:
   - name: heals-shell-in-a-pod-tetragon
     rules:
@@ -15,7 +17,8 @@ groups:
               increase(tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"}[3m]) > 0
               or
               (tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"}
-                unless tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"} offset 3m)
+                unless tetragon_policy_events_total{policy="heals-shell-exec", namespace=~"shop-.+"} offset 3m
+                and on(instance) (up offset 3m == 1))
             ),
             "heals_patient", "$1", "namespace", "shop-(.+)"),
             "heals_subject", "pod/$1", "pod", "(.+)")
