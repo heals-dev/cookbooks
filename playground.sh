@@ -79,9 +79,9 @@ set -euo pipefail
 # The release the playground runs (not with HEALS_FROM_SOURCE=1): heals-dev/app's
 # images, each by its digest, verified with cosign at `up` against the
 # release workflow's identity for this tag.
-heals_version=v0.1.3
-healer_image=docker.io/milsiz/heals-healer@sha256:3e6564f084764da8d4019487c4c2042eeeaabe1c375d30b6980d95eaaa578f63
-heal_k8s_image=docker.io/milsiz/heals-k8s@sha256:0d596d4d18e59fd2a8340ec1502057b3a593c924465d8d3b3550ebe1d85a463b
+heals_version=v0.1.5
+healer_image=docker.io/milsiz/heals-healer@sha256:d0f964c55334c55bd233a8702e0deef458ff0abf3979835d1f07281145e00b26
+heal_k8s_image=docker.io/milsiz/heals-k8s@sha256:63c26194681a34fd8af6c919315e7f85be7206c7cca83b1ffb9dc13de265960a
 signer="https://github.com/heals-dev/app/.github/workflows/release-images.yml@refs/tags/$heals_version"
 signer_issuer=https://token.actions.githubusercontent.com
 
